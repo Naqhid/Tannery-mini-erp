@@ -1,11 +1,26 @@
-import { ReactNode, useCallback, useEffect, useState } from 'react';
-import { Search, RefreshCw, Download, FileBarChart } from 'lucide-react';
+import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { Search, RefreshCw, Download, FileBarChart, ChevronDown, Eye, FileText, FileSpreadsheet } from 'lucide-react';
+import { previewPDF, downloadPDF } from '../../lib/pdfExport';
 import api from '../../lib/api';
 import { useDebounce } from '../../lib/useDebounce';
 import { DatePreset, DateRange, resolvePreset } from '../../lib/dateRange';
 import DateRangeFilter from './DateRangeFilter';
 import ReportTable, { Column } from './ReportTable';
 import { exportToExcel } from '../../lib/excelExport';
+
+// Export-friendly cell value: ISO date/datetime strings become "05 Dec 2026",
+// null/undefined become blank, everything else is passed through.
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}(T[\d:.]+Z?)?$/;
+function exportCell(v: unknown): string | number {
+  if (v === null || v === undefined) return '';
+  if (typeof v === 'number') return v;
+  const s = String(v);
+  if (ISO_DATE.test(s)) {
+    const d = new Date(s);
+    if (!isNaN(d.getTime())) return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  }
+  return s;
+}
 
 interface ReportShellProps<T> {
   title: string;
@@ -99,8 +114,18 @@ export default function ReportShell<T extends Record<string, unknown>>({
     }
   };
 
-  const handleExport = async () => {
-    // Fetch up to 5000 records for export (unpaginated view).
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const exportRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!exportOpen) return;
+    const close = (e: MouseEvent) => { if (exportRef.current && !exportRef.current.contains(e.target as Node)) setExportOpen(false); };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [exportOpen]);
+
+  // Fetch up to 5000 records (unpaginated) for any export.
+  const fetchAllForExport = async () => {
     const params = new URLSearchParams();
     if (debouncedSearch) params.set('search', debouncedSearch);
     if (showDate) {
@@ -112,11 +137,38 @@ export default function ReportShell<T extends Record<string, unknown>>({
     params.set('limit', '5000');
     const sep = endpoint.includes('?') ? '&' : '?';
     const res = await api<{ data: T[] }>(`${endpoint}${sep}${params.toString()}`);
-    exportToExcel({
-      data: res.data || [],
-      columns: columns.map(c => ({ key: c.key, header: c.header })),
-      fileName: exportFileName || title.replace(/\s+/g, '_'),
-    });
+    return res.data || [];
+  };
+
+  const baseName = exportFileName || title.replace(/\s+/g, '_');
+
+  const runExport = async (kind: 'excel' | 'view-pdf' | 'download-pdf') => {
+    setExportOpen(false);
+    try {
+      setExporting(true);
+      const data = await fetchAllForExport();
+      if (kind === 'excel') {
+        exportToExcel({
+          data: data.map(r => Object.fromEntries(columns.map(c => [c.key, exportCell(r[c.key])]))),
+          columns: columns.map(c => ({ key: c.key, header: c.header })),
+          fileName: baseName,
+        });
+        return;
+      }
+      const dateNote = showDate && (range.from || range.to) ? `Period: ${range.from || '…'} to ${range.to || '…'}` : '';
+      const cfg = {
+        title,
+        subtitle: [subtitle, dateNote].filter(Boolean).join('  |  '),
+        columns: columns.map(c => c.header),
+        rows: data.map(r => columns.map(c => String(exportCell(r[c.key])))),
+        fileName: `${baseName}_${new Date().toISOString().slice(0, 10)}.pdf`,
+      };
+      if (kind === 'view-pdf') previewPDF(cfg); else downloadPDF(cfg);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Export failed.');
+    } finally {
+      setExporting(false);
+    }
   };
 
   return (
@@ -141,9 +193,18 @@ export default function ReportShell<T extends Record<string, unknown>>({
           </div>
         )}
         <div className="flex items-center gap-2 self-start sm:self-auto">
-          <button onClick={handleExport} className="flex items-center gap-2 px-3 py-2.5 text-sm font-medium text-gray-700 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors shadow-sm">
-            <Download size={14} /> Export
-          </button>
+          <div className="relative" ref={exportRef}>
+            <button onClick={() => setExportOpen(o => !o)} disabled={exporting} className="flex items-center gap-2 px-3 py-2.5 text-sm font-medium text-gray-700 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors shadow-sm disabled:opacity-60">
+              <Download size={14} /> {exporting ? 'Exporting…' : 'Export'} <ChevronDown size={14} />
+            </button>
+            {exportOpen && (
+              <div className="absolute right-0 mt-1 w-48 rounded-lg border border-gray-200 bg-white shadow-lg z-20 py-1">
+                <button onClick={() => runExport('view-pdf')} className="w-full flex items-center gap-2 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"><Eye size={15} className="text-sky-600" /> View PDF</button>
+                <button onClick={() => runExport('download-pdf')} className="w-full flex items-center gap-2 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"><FileText size={15} className="text-rose-600" /> Download PDF</button>
+                <button onClick={() => runExport('excel')} className="w-full flex items-center gap-2 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"><FileSpreadsheet size={15} className="text-emerald-600" /> Download Excel</button>
+              </div>
+            )}
+          </div>
           <button onClick={fetchData} className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 transition-colors shadow-sm">
             <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Refresh
           </button>

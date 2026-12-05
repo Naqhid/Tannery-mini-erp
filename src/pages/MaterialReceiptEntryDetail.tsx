@@ -32,6 +32,8 @@ interface Item {
   expiry_date: string;
   manufacture_date: string;
   shelf_life_months: string;
+  total_weight_kg: string;
+  per_piece_kg: string;
 }
 
 interface ReceiptData {
@@ -58,7 +60,7 @@ interface ReceiptData {
   status: string;
 }
 
-const emptyItem: Item = { _key: '', material_id: '', material_code: '', material_name: '', uom: '', primary_uom: '', secondary_uom: '', order_qty: '', primary_uom_qty: '', secondary_uom_qty: '', currency: 'INR', exchange_rate: '1', rate_fc: '', rate_inr: 0, discount_percent: 0, amount_fc: 0, amount_inr: 0, expiry_date: '', manufacture_date: '', shelf_life_months: '' };
+const emptyItem: Item = { _key: '', material_id: '', material_code: '', material_name: '', uom: '', primary_uom: '', secondary_uom: '', order_qty: '', primary_uom_qty: '', secondary_uom_qty: '', currency: 'INR', exchange_rate: '1', rate_fc: '', rate_inr: 0, discount_percent: 0, amount_fc: 0, amount_inr: 0, expiry_date: '', manufacture_date: '', shelf_life_months: '', total_weight_kg: '', per_piece_kg: '' };
 
 // Expiry date = manufacture date + shelf life (in months). Non-editable, derived.
 function computeExpiryDate(manufactureDate: string, shelfLifeMonths: string): string {
@@ -174,6 +176,8 @@ export default function MaterialReceiptEntryDetail() {
         amount_inr: parseFloat(it.amount_inr) || parseFloat(it.amount) || 0,
         manufacture_date: it.manufacture_date?.split('T')[0] || '',
         shelf_life_months: it.shelf_life_months != null ? String(it.shelf_life_months) : '',
+        total_weight_kg: Number(it.total_weight_kg) > 0 ? String(Number(it.total_weight_kg)) : '',
+        per_piece_kg: Number(it.per_piece_kg) > 0 ? String(Number(it.per_piece_kg)) : '',
         expiry_date: it.expiry_date?.split('T')[0]
           || computeExpiryDate(it.manufacture_date?.split('T')[0] || '', it.shelf_life_months != null ? String(it.shelf_life_months) : ''),
       })));
@@ -299,6 +303,11 @@ export default function MaterialReceiptEntryDetail() {
         }
       }
 
+      // Per piece kg = total weight (kg) / secondary UOM qty
+      const secQty = parseFloat(updated.secondary_uom_qty) || 0;
+      const totalKg = parseFloat(updated.total_weight_kg) || 0;
+      updated.per_piece_kg = secQty > 0 && totalKg > 0 ? String(parseFloat((totalKg / secQty).toFixed(3))) : '';
+
       const isINR = (updated.currency || 'INR') === 'INR';
       const primaryQty = parseFloat(updated.primary_uom_qty) || 0;
       if (isINR) {
@@ -422,6 +431,8 @@ export default function MaterialReceiptEntryDetail() {
           expiry_date: i.expiry_date || null,
           manufacture_date: i.manufacture_date || null,
           shelf_life_months: i.shelf_life_months === '' ? null : Number(i.shelf_life_months),
+          total_weight_kg: parseFloat(i.total_weight_kg) || 0,
+          per_piece_kg: parseFloat(i.per_piece_kg) || 0,
         })),
       };
 
@@ -485,6 +496,8 @@ export default function MaterialReceiptEntryDetail() {
           expiry_date: i.expiry_date || null,
           manufacture_date: i.manufacture_date || null,
           shelf_life_months: i.shelf_life_months === '' ? null : Number(i.shelf_life_months),
+          total_weight_kg: parseFloat(i.total_weight_kg) || 0,
+          per_piece_kg: parseFloat(i.per_piece_kg) || 0,
         })),
       };
       if (isNew) {
@@ -540,6 +553,8 @@ export default function MaterialReceiptEntryDetail() {
           expiry_date: i.expiry_date || null,
           manufacture_date: i.manufacture_date || null,
           shelf_life_months: i.shelf_life_months === '' ? null : Number(i.shelf_life_months),
+          total_weight_kg: parseFloat(i.total_weight_kg) || 0,
+          per_piece_kg: parseFloat(i.per_piece_kg) || 0,
         })),
       };
       if (isNew) {
@@ -655,6 +670,8 @@ export default function MaterialReceiptEntryDetail() {
                 <th className="text-left py-3 px-3 text-[11px] font-bold text-gray-600 uppercase">Secondary UOM</th>
                 <th className="text-left py-3 px-3 text-[11px] font-bold text-gray-600 uppercase">Primary UOM Qty <span className="text-rose-500">*</span></th>
                 <th className="text-left py-3 px-3 text-[11px] font-bold text-gray-600 uppercase">Sec. UOM Qty</th>
+                <th className="text-left py-3 px-3 text-[11px] font-bold text-gray-600 uppercase">Total Weight (Kgs)</th>
+                <th className="text-left py-3 px-3 text-[11px] font-bold text-gray-600 uppercase">Per Piece Kg</th>
                 <th className="text-left py-3 px-3 text-[11px] font-bold text-gray-600 uppercase">Currency</th>
                 <th className="text-left py-3 px-3 text-[11px] font-bold text-gray-600 uppercase">Exchange Rate</th>
                 <th className="text-left py-3 px-3 text-[11px] font-bold text-gray-600 uppercase">Rate(FC)</th>
@@ -697,6 +714,13 @@ export default function MaterialReceiptEntryDetail() {
                       disabled={!item.secondary_uom || item.secondary_uom === 'NA'}
                       className={`w-full px-2 py-1.5 text-xs border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 min-w-[80px] text-right ${!item.secondary_uom || item.secondary_uom === 'NA' ? 'bg-gray-100 cursor-not-allowed' : ''}`} placeholder="0.00" />
                   </td>
+                  <td className="py-2.5 px-3">
+                    <input type="number" min="0" step="0.001" value={item.total_weight_kg}
+                      onChange={(e) => updateItem(item._key, 'total_weight_kg', e.target.value)}
+                      disabled={isPosted}
+                      className={`w-full px-2 py-1.5 text-xs border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 min-w-[90px] text-right ${isPosted ? 'bg-gray-100 cursor-not-allowed' : ''}`} placeholder="0.000" />
+                  </td>
+                  <td className="py-2.5 px-3 text-xs font-bold text-gray-700 text-right">{item.per_piece_kg ? Number(item.per_piece_kg).toFixed(3) : '-'}</td>
                   <td className="py-2.5 px-3 text-xs text-gray-700 font-medium">{item.currency || 'INR'}</td>
                   <td className="py-2.5 px-3">
                     <input type="number" value={item.currency === 'INR' ? '' : item.exchange_rate}

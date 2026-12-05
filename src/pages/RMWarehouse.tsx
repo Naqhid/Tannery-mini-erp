@@ -22,8 +22,8 @@ const GRADES = [
   { v: 'D', l: 'D - Reject' },
 ];
 
-interface Lot { id: number; lot_no: string; supplier_name: string; article: string; receipt_date: string; qty: number; qr_generated: number; piece_count: number }
-interface Piece { id: number; piece_code: string; grade: string | null; sqft: number | null; rack_location: string | null; status: string; picked: number; lot_no: string; article: string }
+interface Lot { id: number; lot_no: string; supplier_name: string; article: string; receipt_date: string; qty: number; per_piece_kg: number | null; qr_generated: number; piece_count: number }
+interface Piece { id: number; piece_code: string; grade: string | null; sqft: number | null; per_piece_kg?: number | null; rack_location: string | null; status: string; picked: number; dispatched?: number; lot_no: string; article: string }
 interface PickListRow { id: number; pick_no: string; dispatch_ref: string; customer_name: string; qty: number; status: string; item_count: number; picked_count: number }
 interface PickDetail extends PickListRow { items: { piece_code: string; grade: string; rack_location: string; picked: number; article: string }[] }
 interface Stats { lots_pending: number; qr_count: number; awaiting_putaway: number; open_picks: number; in_stock: number }
@@ -37,6 +37,8 @@ const td = 'px-3 py-2 text-sm text-slate-700 border-t border-slate-100';
 
 const fmtDate = (d: string) => (d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—');
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong');
+
+const shortCode = (c: string) => c.replace(/^LEA-/i, '');
 
 function QrImg({ value, size = 72 }: { value: string; size?: number }) {
   const [src, setSrc] = useState('');
@@ -137,7 +139,7 @@ function StepQr({ reload, stats }: { reload: () => void; stats: Stats | null }) 
   const [busy, setBusy] = useState(false);
   const [showNew, setShowNew] = useState(false);
   const [maxQty, setMaxQty] = useState<number | null>(null);
-  const [form, setForm] = useState({ lot_no: '', supplier_name: '', article: '', receipt_date: new Date().toISOString().slice(0, 10), qty: '' });
+  const [form, setForm] = useState({ lot_no: '', supplier_name: '', article: '', receipt_date: new Date().toISOString().slice(0, 10), qty: '', per_piece_kg: '' });
 
   const loadLots = useCallback(async (selectId?: number) => {
     const r = await api<{ data: Lot[] }>('/rm-warehouse/lots');
@@ -146,7 +148,7 @@ function StepQr({ reload, stats }: { reload: () => void; stats: Stats | null }) 
   }, []);
   useEffect(() => { loadLots().catch((e) => toast.error(errMsg(e))); }, [loadLots]);
 
-  const [lookups, setLookups] = useState<{ grns: { lot_no: string; supplier_name: string; article: string; qty: number; receipt_date: string }[]; suppliers: string[]; articles: string[] }>({ grns: [], suppliers: [], articles: [] });
+  const [lookups, setLookups] = useState<{ grns: { lot_no: string; supplier_name: string; article: string; qty: number; per_piece_kg: number | null; receipt_date: string }[]; suppliers: string[]; articles: string[] }>({ grns: [], suppliers: [], articles: [] });
   const loadLookups = useCallback(() => {
     api<{ data: typeof lookups }>('/rm-warehouse/lot-lookups').then((r) => setLookups(r.data)).catch(() => {});
   }, []);
@@ -155,7 +157,7 @@ function StepQr({ reload, stats }: { reload: () => void; stats: Stats | null }) 
     const g = lookups.grns.find((x) => x.lot_no === no);
     if (g) {
       setMaxQty(g.qty > 0 ? g.qty : null);
-      setForm((f) => ({ ...f, lot_no: g.lot_no, supplier_name: g.supplier_name || f.supplier_name, article: g.article || f.article, qty: g.qty > 0 ? String(g.qty) : f.qty }));
+      setForm((f) => ({ ...f, lot_no: g.lot_no, supplier_name: g.supplier_name || f.supplier_name, article: g.article || f.article, qty: g.qty > 0 ? String(g.qty) : f.qty, per_piece_kg: g.per_piece_kg ? String(g.per_piece_kg) : f.per_piece_kg }));
     }
   };
   const onQtyChange = (v: string) => {
@@ -175,10 +177,10 @@ function StepQr({ reload, stats }: { reload: () => void; stats: Stats | null }) 
     try {
       setBusy(true);
       if (maxQty != null && Number(form.qty) > maxQty) { toast.error(`Qty cannot exceed receipt qty (${maxQty})`); return; }
-      const r = await api<{ data: { id: number } }>('/rm-warehouse/lots', { method: 'POST', body: JSON.stringify({ ...form, qty: Number(form.qty) }) });
+      const r = await api<{ data: { id: number } }>('/rm-warehouse/lots', { method: 'POST', body: JSON.stringify({ ...form, qty: Number(form.qty), per_piece_kg: form.per_piece_kg === '' ? null : Number(form.per_piece_kg) }) });
       toast.success('Receipt lot created');
       setShowNew(false);
-      setForm({ ...form, lot_no: '', supplier_name: '', article: '', qty: '', receipt_date: new Date().toISOString().slice(0, 10) });
+      setForm({ ...form, lot_no: '', supplier_name: '', article: '', qty: '', per_piece_kg: '', receipt_date: new Date().toISOString().slice(0, 10) });
       setMaxQty(null);
       await loadLots(r.data.id);
       reload();
@@ -212,7 +214,11 @@ function StepQr({ reload, stats }: { reload: () => void; stats: Stats | null }) 
     const imgs = await Promise.all(pieces.map((p) => QRCode.toDataURL(p.piece_code, { margin: 1, width: 240 })));
     const w = window.open('', '_blank');
     if (!w) return toast.error('Allow pop-ups to print labels');
-    w.document.write(`<html><head><title>QR labels ${lot?.lot_no}</title></head><body style="font-family:Arial"><h3>QR labels ${lot?.lot_no}</h3><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">${pieces.map((p, i) => `<div style="border:1px solid #aaa;padding:8px;text-align:center;page-break-inside:avoid"><img src="${imgs[i]}" width="110" height="110"/><div style="font:11px monospace">${p.piece_code}</div></div>`).join('')}</div><script>window.onload=function(){window.print()}<\/script></body></html>`);
+    const esc = (s: string) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
+    const top = esc([lot?.article, lot?.supplier_name].filter(Boolean).join(' / '));
+    const dt = esc(lot ? fmtDate(lot.receipt_date) : '');
+    const css = '@page{margin:0.25in}body{margin:0;font-family:Arial}.g{display:flex;flex-wrap:wrap;gap:0.08in}.l{width:1in;height:1in;box-sizing:border-box;border:1px solid #000;padding:2px;text-align:center;overflow:hidden;page-break-inside:avoid;display:flex;flex-direction:column;align-items:center;justify-content:space-between}.l img{width:0.58in;height:0.58in}.t{font:bold 6px/7px Arial;max-height:14px;overflow:hidden;width:100%}.c{font:6px/7px monospace;width:100%}';
+    w.document.write(`<html><head><title>QR labels ${esc(lot?.lot_no || '')}</title><style>${css}</style></head><body><div class="g">${pieces.map((p, i) => `<div class="l"><div class="t">${top}</div><img src="${imgs[i]}"/><div class="c">${esc(shortCode(p.piece_code))}<br/>${dt}${p.per_piece_kg ? `<br/>${Number(p.per_piece_kg).toFixed(3)} kg` : ''}</div></div>`).join('')}</div><script>window.onload=function(){window.print()}<\/script></body></html>`);
     w.document.close();
   };
 
@@ -226,7 +232,7 @@ function StepQr({ reload, stats }: { reload: () => void; stats: Stats | null }) 
       </div>
 
       {showNew && (
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-3 p-4 mb-4 rounded-lg border border-blue-200 bg-blue-50/40">
+        <div className="grid grid-cols-1 md:grid-cols-6 gap-3 p-4 mb-4 rounded-lg border border-blue-200 bg-blue-50/40">
           <div><label className={labelCls}>Lot / GRN no.</label>
             <ComboInput value={form.lot_no} onChange={(v) => { setForm({ ...form, lot_no: v }); setMaxQty(null); }} onPick={pickGrn} placeholder="Search GRN or type new"
               options={lookups.grns.map((g) => ({ value: g.lot_no, hint: g.supplier_name }))} /></div>
@@ -238,7 +244,8 @@ function StepQr({ reload, stats }: { reload: () => void; stats: Stats | null }) 
               options={lookups.articles.map((a) => ({ value: a }))} /></div>
           <div><label className={labelCls}>Receipt date</label><input type="date" className={`${inputCls} bg-slate-100`} value={form.receipt_date} disabled readOnly /></div>
           <div><label className={labelCls}>Qty (pcs){maxQty != null ? ` · max ${maxQty}` : ''}</label><input type="number" min={1} max={maxQty ?? undefined} className={inputCls} value={form.qty} onChange={(e) => onQtyChange(e.target.value)} /></div>
-          <div className="md:col-span-5"><button className={primaryBtn} disabled={busy} onClick={createLot}>Save lot</button></div>
+          <div><label className={labelCls}>Per piece kg</label><input type="number" min={0} step="0.001" className={inputCls} value={form.per_piece_kg} onChange={(e) => setForm({ ...form, per_piece_kg: e.target.value })} placeholder="0.000" /></div>
+          <div className="md:col-span-6"><button className={primaryBtn} disabled={busy} onClick={createLot}>Save lot</button></div>
         </div>
       )}
 
@@ -246,7 +253,7 @@ function StepQr({ reload, stats }: { reload: () => void; stats: Stats | null }) 
         <p className="text-sm text-slate-500 py-6">No receipt lots yet. Click “New receipt lot” to add one.</p>
       ) : (
         <>
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-6 gap-3">
             <div>
               <label className={labelCls}>Receipt lot / GRN</label>
               <ComboInput value={lotText} placeholder="Search or type lot / GRN"
@@ -262,6 +269,7 @@ function StepQr({ reload, stats }: { reload: () => void; stats: Stats | null }) 
             <div><label className={labelCls}>Article</label><input className={inputCls} readOnly value={lot?.article || ''} /></div>
             <div><label className={labelCls}>Receipt date</label><input className={inputCls} readOnly value={lot ? fmtDate(lot.receipt_date) : ''} /></div>
             <div><label className={labelCls}>Qty (pcs)</label><input className={inputCls} readOnly value={lot ? lot.qty : ''} /></div>
+            <div><label className={labelCls}>Per piece kg</label><input className={inputCls} readOnly value={lot?.per_piece_kg ? Number(lot.per_piece_kg).toFixed(3) : ''} /></div>
           </div>
           <div className="flex flex-wrap gap-2 mt-4">
             <button className={primaryBtn} disabled={busy || !lot || !!lot.qr_generated} onClick={generate}><QrCode size={16} /> Generate QR codes for selected lot</button>
@@ -273,8 +281,10 @@ function StepQr({ reload, stats }: { reload: () => void; stats: Stats | null }) 
             <div className="grid grid-cols-[repeat(auto-fill,minmax(115px,1fr))] gap-3 mt-4">
               {pieces.slice(0, 40).map((p) => (
                 <div key={p.id} className="border border-slate-200 rounded-lg p-2 text-center">
+                  <div className="text-[10px] font-semibold leading-tight mb-1 break-words">{[lot?.article, lot?.supplier_name].filter(Boolean).join(' / ')}</div>
                   <QrImg value={p.piece_code} />
-                  <div className="font-mono text-[11px] mt-1">{p.piece_code}</div>
+                  <div className="font-mono text-[10px] mt-1 break-all">{shortCode(p.piece_code)} / {lot ? fmtDate(lot.receipt_date) : ''}</div>
+                  {p.per_piece_kg ? <div className="text-[10px] font-semibold text-slate-700">{Number(p.per_piece_kg).toFixed(3)} kg</div> : null}
                 </div>
               ))}
               {pieces.length > 40 && <div className="text-xs text-slate-500 self-center">+ {pieces.length - 40} more (use Print labels)</div>}
@@ -343,23 +353,41 @@ function StepPutaway({ reload, stats }: { reload: () => void; stats: Stats | nul
   const [pieces, setPieces] = useState<Piece[]>([]);
   const [racks, setRacks] = useState<{ code: string; name: string }[]>([]);
   const [code, setCode] = useState('');
-  const [rack, setRack] = useState('');
+  const [rackInput, setRackInput] = useState('');
+  const [rack, setRack] = useState(''); // confirmed (scanned) rack
+  const [lastCode, setLastCode] = useState('');
   const [busy, setBusy] = useState(false);
+  const rackRef = useRef<HTMLInputElement>(null);
+  const codeRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(() => api<{ data: Piece[] }>('/rm-warehouse/pieces?stage=putaway').then((r) => setPieces(r.data)).catch((e) => toast.error(errMsg(e))), []);
   useEffect(() => {
     load();
-    api<{ data: { code: string; name: string }[] }>('/rm-warehouse/racks').then((r) => { setRacks(r.data); if (r.data[0]) setRack(r.data[0].code); }).catch(() => {});
+    api<{ data: { code: string; name: string }[] }>('/rm-warehouse/racks').then((r) => setRacks(r.data)).catch(() => {});
+    rackRef.current?.focus();
   }, [load]);
 
+  const confirmRack = () => {
+    const v = rackInput.trim().toUpperCase();
+    if (!v) return;
+    if (racks.length > 0 && !racks.some((r) => r.code.toUpperCase() === v)) { toast.error(`Unknown rack location: ${v}`); setRackInput(''); return; }
+    setRack(v);
+    setTimeout(() => codeRef.current?.focus(), 0);
+  };
+
+  const changeRack = () => { setRack(''); setRackInput(''); setTimeout(() => rackRef.current?.focus(), 0); };
+
   const save = async () => {
+    const piece = code.trim();
+    if (!piece || !rack) return;
     try {
       setBusy(true);
-      await api('/rm-warehouse/pieces/putaway', { method: 'POST', body: JSON.stringify({ piece_code: code, rack_location: rack }) });
-      toast.success('Put-away confirmed');
+      await api('/rm-warehouse/pieces/putaway', { method: 'POST', body: JSON.stringify({ piece_code: piece, rack_location: rack }) });
+      toast.success(`${piece} put away at ${rack}`);
+      setLastCode(piece);
       setCode('');
       await load(); reload();
-    } catch (e) { toast.error(errMsg(e)); } finally { setBusy(false); }
+    } catch (e) { toast.error(errMsg(e)); setCode(''); } finally { setBusy(false); codeRef.current?.focus(); }
   };
 
   const stored = pieces.filter((p) => p.rack_location).length;
@@ -367,20 +395,34 @@ function StepPutaway({ reload, stats }: { reload: () => void; stats: Stats | nul
     <>
       <h2 className="text-base font-semibold text-slate-800 mb-3">3. Put-away scanned leathers</h2>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <div><label className={labelCls}>Scan leather QR ID</label><ScanInput value={code} onChange={(v) => setCode(v.toUpperCase())} placeholder="LEA-26041-001" /></div>
-        <div><label className={labelCls}>Rack location</label>
-          {racks.length > 0 ? (
-            <select className={inputCls} value={rack} onChange={(e) => setRack(e.target.value)}>{racks.map((r) => <option key={r.code} value={r.code}>{r.code}{r.name ? ` · ${r.name}` : ''}</option>)}</select>
+        <div>
+          <label className={labelCls}>1. Scan rack location</label>
+          {rack ? (
+            <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-lg border-2 border-emerald-500 bg-emerald-50">
+              <span className="text-3xl font-black font-mono text-emerald-800 break-all">{rack}</span>
+              <button className={ghostBtn} onClick={changeRack}>Change</button>
+            </div>
           ) : (
-            <input className={inputCls} value={rack} onChange={(e) => setRack(e.target.value)} placeholder="RACK-A-01-02" />
-          )}</div>
+            <ScanInput value={rackInput} onChange={(v) => setRackInput(v.toUpperCase())} placeholder="Scan rack, e.g. RACK-A-01-02" onEnter={confirmRack} inputRef={rackRef} />
+          )}
+        </div>
+        <div>
+          <label className={labelCls}>2. Scan leather QR ID</label>
+          <ScanInput value={code} onChange={(v) => setCode(v.toUpperCase())} placeholder={rack ? 'LEA-26041-001' : 'Scan rack first'} onEnter={save} inputRef={codeRef} />
+        </div>
       </div>
       <button className={`${primaryBtn} mt-4`} disabled={busy || !code || !rack} onClick={save}>Confirm put-away</button>
+      {lastCode && (
+        <div className="mt-4 px-4 py-3 rounded-lg border-2 border-blue-500 bg-blue-50 text-blue-900">
+          <span className="text-xs uppercase font-semibold">Last put-away</span>
+          <div className="text-3xl font-black font-mono">{lastCode}</div>
+        </div>
+      )}
       <div className="overflow-auto mt-4 max-h-96 border border-slate-200 rounded-lg">
-        <table className="w-full min-w-[600px]"><thead><tr><th className={th}>Leather ID</th><th className={th}>Grade</th><th className={th}>Location</th><th className={th}>Status</th></tr></thead>
+        <table className="w-full min-w-[600px]"><thead><tr><th className={th}>Leather ID</th><th className={th}>Grade</th><th className={th}>Per piece kg</th><th className={th}>Location</th><th className={th}>Status</th><th className={th}>Dispatched (0/1)</th></tr></thead>
           <tbody>{pieces.map((p) => (
-            <tr key={p.id}><td className={`${td} font-mono`}>{p.piece_code}</td><td className={td}>{p.grade || '—'}</td><td className={td}>{p.rack_location || '—'}</td><td className={td}>{p.rack_location ? 'Stored' : 'Awaiting'}</td></tr>
-          ))}{pieces.length === 0 && <tr><td className={td} colSpan={4}>No graded leather yet.</td></tr>}</tbody></table>
+            <tr key={p.id} className={p.piece_code === lastCode ? 'bg-yellow-100 text-base font-bold' : ''}><td className={`${td} font-mono`}>{p.piece_code}</td><td className={td}>{p.grade || '—'}</td><td className={td}>{p.per_piece_kg ? Number(p.per_piece_kg).toFixed(3) : '—'}</td><td className={td}>{p.rack_location || '—'}</td><td className={td}>{p.dispatched ? 'Dispatched' : p.rack_location ? 'Stored' : 'Awaiting'}</td><td className={td}>{p.dispatched ? 1 : 0}</td></tr>
+          ))}{pieces.length === 0 && <tr><td className={td} colSpan={6}>No graded leather yet.</td></tr>}</tbody></table>
       </div>
       <NextBar step="putaway" canNext={stored > 0 || (stats?.in_stock ?? 0) > 0} nextHint="Put away at least one leather to continue" onNext={() => navigate('/rm-warehouse/dispatch')} />
     </>
@@ -464,7 +506,8 @@ function StepDispatch({ reload }: { reload: () => void }) {
       <div className="overflow-auto mt-4 border border-slate-200 rounded-lg">
         <table className="w-full min-w-[600px]"><thead><tr><th className={th}>Pick list</th><th className={th}>Dispatch ref</th><th className={th}>Customer</th><th className={th}>Qty</th><th className={th}>Status</th><th className={th}></th></tr></thead>
           <tbody>{lists.map((l) => (
-            <tr key={l.id}><td className={td}>{l.pick_no}</td><td className={td}>{l.dispatch_ref}</td><td className={td}>{l.customer_name}</td><td className={td}>{l.qty}</td><td className={td}>{l.status === 'Open' ? 'Open' : 'Dispatched'}</td>
+            <tr key={l.id}><td className={td}>{l.pick_no}</td><td className={td}>{l.dispatch_ref}</td><td className={td}>{l.customer_name}</td><td className={td}>{l.qty}</td><td className={td}>{l.status === 'Open' ? 'Open' : 'Dispatched'}
+                <button className="ml-2 text-blue-600 text-xs hover:underline" onClick={() => navigate(`/reports/warehouse?tab=dispatch&pick_no=${encodeURIComponent(l.pick_no)}`)}>View report</button></td>
               <td className={td}>{l.status === 'Open' && <button className="text-blue-600 text-sm hover:underline" onClick={() => navigate(`/rm-warehouse/picking?pick=${l.id}`)}>Pick</button>}</td></tr>
           ))}{lists.length === 0 && <tr><td className={td} colSpan={6}>No pick lists yet.</td></tr>}</tbody></table>
       </div>

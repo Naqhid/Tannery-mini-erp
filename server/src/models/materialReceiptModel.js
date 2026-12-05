@@ -146,8 +146,8 @@ export async function create(data, items = [], createdBy = null) {
           order_qty, primary_uom_qty, secondary_uom_qty,
           currency, exchange_rate, rate_fc, rate_inr, amount_fc, amount_inr,
           received_qty, rate, amount, batch_no, expiry_date,
-          manufacture_date, shelf_life_months
-        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+          manufacture_date, shelf_life_months, total_weight_kg, per_piece_kg
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         [
           receiptId, item.material_id, item.uom || null,
           item.primary_uom || null, item.secondary_uom || null,
@@ -160,6 +160,7 @@ export async function create(data, items = [], createdBy = null) {
           item.batch_no || null, item.expiry_date || null,
           item.manufacture_date || null,
           item.shelf_life_months != null && item.shelf_life_months !== '' ? item.shelf_life_months : null,
+          item.total_weight_kg || 0, item.per_piece_kg || 0,
         ]
       );
     }
@@ -294,8 +295,8 @@ export async function update(id, data, items = [], updatedBy = null) {
           order_qty, primary_uom_qty, secondary_uom_qty,
           currency, exchange_rate, rate_fc, rate_inr, amount_fc, amount_inr,
           received_qty, rate, amount, batch_no, expiry_date,
-          manufacture_date, shelf_life_months
-        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+          manufacture_date, shelf_life_months, total_weight_kg, per_piece_kg
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         [
           id, item.material_id, item.uom || null,
           item.primary_uom || null, item.secondary_uom || null,
@@ -308,6 +309,7 @@ export async function update(id, data, items = [], updatedBy = null) {
           item.batch_no || null, item.expiry_date || null,
           item.manufacture_date || null,
           item.shelf_life_months != null && item.shelf_life_months !== '' ? item.shelf_life_months : null,
+          item.total_weight_kg || 0, item.per_piece_kg || 0,
         ]
       );
     }

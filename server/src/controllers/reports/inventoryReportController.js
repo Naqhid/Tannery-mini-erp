@@ -21,6 +21,60 @@ export async function stockValuation(req, res, next) {
   } catch (err) { next(err); }
 }
 
+export async function warehouseClosingStock(req, res, next) {
+  try {
+    const { warehouse_id, group_id, origin, dispatched, search, sortBy, sortOrder } = req.query;
+    const { page, limit } = req;
+    const result = await model.warehouseClosingStock({ warehouse_id, group_id, origin, dispatched, search, page, limit, sortBy, sortOrder });
+    shape(res, result, page, limit);
+  } catch (err) { next(err); }
+}
+
+export async function gradingReport(req, res, next) {
+  try {
+    const { from_date, to_date, status, grade, article, search, sortBy, sortOrder } = req.query;
+    const { page, limit } = req;
+    const result = await model.gradingReport({ from_date, to_date, status, grade, article, search, page, limit, sortBy, sortOrder });
+    shape(res, result, page, limit);
+  } catch (err) { next(err); }
+}
+
+export async function gradingArticles(_req, res, next) {
+  try {
+    res.json({ data: await model.gradingArticles() });
+  } catch (err) { next(err); }
+}
+
+export async function putawayReport(req, res, next) {
+  try {
+    const { from_date, to_date, status, grade, article, rack, search, sortBy, sortOrder } = req.query;
+    const { page, limit } = req;
+    const result = await model.putawayReport({ from_date, to_date, status, grade, article, rack, search, page, limit, sortBy, sortOrder });
+    shape(res, result, page, limit);
+  } catch (err) { next(err); }
+}
+
+export async function putawayRacks(_req, res, next) {
+  try {
+    res.json({ data: await model.putawayRacks() });
+  } catch (err) { next(err); }
+}
+
+export async function dispatchReport(req, res, next) {
+  try {
+    const { from_date, to_date, status, party, article, grade, pick_no, search, sortBy, sortOrder } = req.query;
+    const { page, limit } = req;
+    const result = await model.dispatchReport({ from_date, to_date, status, party, article, grade, pick_no, search, page, limit, sortBy, sortOrder });
+    shape(res, result, page, limit);
+  } catch (err) { next(err); }
+}
+
+export async function dispatchParties(_req, res, next) {
+  try {
+    res.json({ data: await model.dispatchParties() });
+  } catch (err) { next(err); }
+}
+
 export async function receiptRegister(req, res, next) {
   try {
     const { from_date, to_date, warehouse_id, supplier_id, origin, search, sortBy, sortOrder } = req.query;

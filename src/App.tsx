@@ -101,6 +101,7 @@ import DepartmentMaster from './pages/DepartmentMaster';
 import DepartmentMasterForm from './pages/DepartmentMasterForm';
 // Reports Module (grouped into 5 tabbed pages)
 import InventoryReports from './pages/reports/InventoryReports';
+import WarehouseReports from './pages/reports/WarehouseReports';
 import ProductionPlanReports from './pages/reports/ProductionPlanReports';
 import SalesOrderReports from './pages/reports/SalesOrderReports';
 import StageCostingReports from './pages/reports/StageCostingReports';
@@ -265,6 +266,7 @@ function App() {
             {/* Reports — five grouped, tabbed pages */}
             <Route path="reports" element={<Navigate to="/reports/inventory" replace />} />
             <Route path="reports/inventory" element={<InventoryReports />} />
+            <Route path="reports/warehouse" element={<WarehouseReports />} />
             <Route path="reports/production-plan" element={<ProductionPlanReports />} />
             {/* Actual Production Reports merged into Production Plan Reports */}
             <Route path="reports/actual-production" element={<Navigate to="/reports/production-plan" replace />} />

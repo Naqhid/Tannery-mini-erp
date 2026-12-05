@@ -13,9 +13,10 @@ export default function LocationRackForm() {
         { key: 'code', label: 'Code', placeholder: 'Auto-generated', disabled: true },
         { key: 'name', label: 'Name', required: true, placeholder: 'Enter location/rack name' },
         { key: 'warehouse_id', label: 'Warehouse ID', placeholder: 'Linked warehouse ID (optional)' },
+        { key: 'total_std_weight_kg', label: 'Total Std Weight (Kgs)', placeholder: 'e.g. 500' },
         { key: 'description', label: 'Description', type: 'textarea' },
       ]}
-      emptyData={{ code: '', name: '', warehouse_id: '', description: '', status: 'Active' }}
+      emptyData={{ code: '', name: '', warehouse_id: '', total_std_weight_kg: '', description: '', status: 'Active' }}
     />
   );
 }

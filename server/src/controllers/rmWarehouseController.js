@@ -40,6 +40,7 @@ export async function lotLookups(_req, res, next) {
       `SELECT mr.receipt_no, mr.receipt_date, s.name AS supplier_name,
          (SELECT m.name FROM material_receipt_items mri JOIN materials m ON m.id = mri.material_id
           WHERE mri.receipt_id = mr.id ORDER BY mri.id LIMIT 1) AS article,
+         (SELECT mri.per_piece_kg FROM material_receipt_items mri WHERE mri.receipt_id = mr.id AND mri.per_piece_kg > 0 ORDER BY mri.id LIMIT 1) AS per_piece_kg,
          (SELECT COALESCE(SUM(mri.received_qty), 0) FROM material_receipt_items mri WHERE mri.receipt_id = mr.id) AS qty
        FROM material_receipts mr
        LEFT JOIN suppliers s ON s.id = mr.supplier_id
@@ -59,6 +60,7 @@ export async function lotLookups(_req, res, next) {
           supplier_name: g.supplier_name || '',
           article: g.article || '',
           qty: Math.floor(Number(g.qty) || 0),
+          per_piece_kg: g.per_piece_kg != null ? Number(g.per_piece_kg) : null,
           receipt_date: g.receipt_date ? new Date(g.receipt_date).toLocaleDateString('en-CA') : '',
         })),
         suppliers: suppliers.map((s) => s.name),
@@ -113,14 +115,16 @@ export async function listLots(_req, res, next) {
 export async function createLot(req, res, next) {
   try {
     const { lot_no, supplier_name, article, receipt_date } = req.body;
+    const perPieceKg = req.body.per_piece_kg === '' || req.body.per_piece_kg == null ? null : Number(req.body.per_piece_kg);
+    if (perPieceKg != null && (!Number.isFinite(perPieceKg) || perPieceKg < 0)) return fail(res, 400, 'Per piece kg must be a positive number');
     const qty = Number(req.body.qty);
     if (!lot_no || !String(lot_no).trim()) return fail(res, 400, 'Receipt lot / GRN number is required');
     if (!supplier_name || !article) return fail(res, 400, 'Supplier and article are required');
     if (!receipt_date) return fail(res, 400, 'Receipt date is required');
     if (!Number.isInteger(qty) || qty < 1 || qty > 5000) return fail(res, 400, 'Quantity must be a whole number between 1 and 5000');
     const [r] = await pool.query(
-      `INSERT INTO rmw_lots (lot_no, supplier_name, article, receipt_date, qty, created_by) VALUES (?,?,?,?,?,?)`,
-      [String(lot_no).trim().toUpperCase(), String(supplier_name).trim(), String(article).trim(), receipt_date, qty, req.user?.id || null]
+      `INSERT INTO rmw_lots (lot_no, supplier_name, article, receipt_date, qty, per_piece_kg, created_by) VALUES (?,?,?,?,?,?,?)`,
+      [String(lot_no).trim().toUpperCase(), String(supplier_name).trim(), String(article).trim(), receipt_date, qty, perPieceKg, req.user?.id || null]
     );
     res.status(201).json({ data: { id: r.insertId }, message: 'Receipt lot created' });
   } catch (err) {
@@ -148,8 +152,8 @@ export async function generateQr(req, res, next) {
     if (lot.qr_generated) { await conn.rollback(); return fail(res, 400, 'QR codes already generated for this receipt lot'); }
     const prefix = `LEA-${lot.lot_no.replace(/[^A-Z0-9]/gi, '')}`;
     const values = [];
-    for (let i = 1; i <= lot.qty; i++) values.push([`${prefix}-${String(i).padStart(3, '0')}`, lot.id]);
-    await conn.query('INSERT INTO rmw_pieces (piece_code, lot_id) VALUES ?', [values]);
+    for (let i = 1; i <= lot.qty; i++) values.push([`${prefix}-${String(i).padStart(3, '0')}`, lot.id, lot.per_piece_kg]);
+    await conn.query('INSERT INTO rmw_pieces (piece_code, lot_id, per_piece_kg) VALUES ?', [values]);
     await conn.query('UPDATE rmw_lots SET qr_generated = 1, qr_generated_at = NOW() WHERE id = ?', [lot.id]);
     await conn.commit();
     res.json({ message: `${lot.qty} QR codes generated`, data: { count: lot.qty } });
@@ -171,7 +175,7 @@ export async function listPieces(req, res, next) {
     if (stage === 'putaway') where.push("p.grade IS NOT NULL AND p.grade <> 'D'");
     const limit = Math.min(Number(req.query.limit) || 500, 2000);
     const [rows] = await pool.query(
-      `SELECT p.id, p.piece_code, p.grade, p.sqft, p.rack_location, p.status, p.picked,
+      `SELECT p.id, p.piece_code, p.grade, p.sqft, p.per_piece_kg, p.rack_location, p.status, p.picked, p.dispatched,
               l.lot_no, l.article
        FROM rmw_pieces p JOIN rmw_lots l ON l.id = p.lot_id
        ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
@@ -347,7 +351,7 @@ export async function confirmDispatch(req, res, next) {
       'SELECT COUNT(*) AS pending FROM rmw_pieces WHERE pick_list_id = ? AND picked = 0', [pl.id]
     );
     if (pending > 0) { await conn.rollback(); return fail(res, 400, `${pending} leather(s) still pending pick`); }
-    await conn.query(`UPDATE rmw_pieces SET status = 'Dispatched' WHERE pick_list_id = ?`, [pl.id]);
+    await conn.query(`UPDATE rmw_pieces SET status = 'Dispatched', dispatched = 1 WHERE pick_list_id = ?`, [pl.id]);
     await conn.query(`UPDATE rmw_pick_lists SET status = 'Dispatched', dispatched_at = NOW() WHERE id = ?`, [pl.id]);
     await conn.commit();
     res.json({ message: 'Dispatch confirmed' });
