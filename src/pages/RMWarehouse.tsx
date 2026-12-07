@@ -11,7 +11,7 @@ const STEPS: { key: Step; no: string; label: string; title: string; desc: string
   { key: 'qr', no: '01', label: 'QR generation', title: 'Leather QR generation', desc: 'Select a receipt lot and generate a unique QR code for every leather piece received.' },
   { key: 'grade', no: '02', label: 'Inspection & grade', title: 'Inspection & grade mapping', desc: 'Select a grade and scan each leather QR code with its sq.ft.' },
   { key: 'putaway', no: '03', label: 'Put-away', title: 'Put-away process', desc: 'Scan each graded leather and assign a warehouse rack location.' },
-  { key: 'dispatch', no: '04', label: 'Dispatch / pick list', title: 'Dispatch transaction & pick list', desc: 'Enter dispatch requirement and generate a pick list from available stock.' },
+  { key: 'dispatch', no: '04', label: 'Dispatch / pick list', title: 'Dispatch & pick list', desc: 'Enter dispatch requirement and generate a pick list from available stock.' },
   { key: 'picking', no: '05', label: 'Picking & confirm', title: 'Picking & dispatch confirmation', desc: 'Scan picked leathers against the pick list and confirm dispatch.' },
 ];
 
@@ -26,7 +26,7 @@ interface Lot { id: number; lot_no: string; supplier_name: string; article: stri
 interface Piece { id: number; piece_code: string; grade: string | null; sqft: number | null; per_piece_kg?: number | null; rack_location: string | null; status: string; picked: number; dispatched?: number; lot_no: string; article: string }
 interface PickListRow { id: number; pick_no: string; dispatch_ref: string; customer_name: string; qty: number; status: string; item_count: number; picked_count: number }
 interface PickDetail extends PickListRow { items: { piece_code: string; grade: string; rack_location: string; picked: number; article: string }[] }
-interface Stats { lots_pending: number; qr_count: number; awaiting_putaway: number; open_picks: number; in_stock: number }
+interface Stats { lots_pending: number; qr_count: number; awaiting_putaway: number; open_picks: number; in_stock: number; lots_pending_days: number | null; inspection_pending: number; inspection_pending_days: number | null; awaiting_putaway_days: number | null; total_picks: number }
 
 const inputCls = 'w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500';
 const labelCls = 'block text-xs font-medium text-slate-500 mb-1';
@@ -476,7 +476,7 @@ function StepDispatch({ reload }: { reload: () => void }) {
   const open = lists.filter((l) => l.status === 'Open');
   return (
     <>
-      <h2 className="text-base font-semibold text-slate-800 mb-3">4. Dispatch transaction & pick list</h2>
+      <h2 className="text-base font-semibold text-slate-800 mb-3">4. Dispatch & pick list</h2>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         <div><label className={labelCls}>Dispatch reference</label><input className={inputCls} value={f.dispatch_ref} onChange={(e) => setF({ ...f, dispatch_ref: e.target.value })} placeholder="DSP-26091" /></div>
         <div><label className={labelCls}>Customer / Supplier / Production</label>
@@ -507,7 +507,7 @@ function StepDispatch({ reload }: { reload: () => void }) {
         <table className="w-full min-w-[600px]"><thead><tr><th className={th}>Pick list</th><th className={th}>Dispatch ref</th><th className={th}>Customer</th><th className={th}>Qty</th><th className={th}>Status</th><th className={th}></th></tr></thead>
           <tbody>{lists.map((l) => (
             <tr key={l.id}><td className={td}>{l.pick_no}</td><td className={td}>{l.dispatch_ref}</td><td className={td}>{l.customer_name}</td><td className={td}>{l.qty}</td><td className={td}>{l.status === 'Open' ? 'Open' : 'Dispatched'}
-                <button className="ml-2 text-blue-600 text-xs hover:underline" onClick={() => navigate(`/reports/warehouse?tab=dispatch&pick_no=${encodeURIComponent(l.pick_no)}`)}>View report</button></td>
+                <button className="ml-2 text-blue-600 text-xs hover:underline" onClick={() => navigate(`/reports/warehouse?tab=${l.status === 'Open' ? 'picklist' : 'dispatch'}&pick_no=${encodeURIComponent(l.pick_no)}`)}>View report</button></td>
               <td className={td}>{l.status === 'Open' && <button className="text-blue-600 text-sm hover:underline" onClick={() => navigate(`/rm-warehouse/picking?pick=${l.id}`)}>Pick</button>}</td></tr>
           ))}{lists.length === 0 && <tr><td className={td} colSpan={6}>No pick lists yet.</td></tr>}</tbody></table>
       </div>
@@ -616,11 +616,12 @@ export default function RMWarehouse() {
   const [gradeTotals, setGradeTotals] = useState({ pieces: 0, sqft: 0 });
   const onGradeTotals = useCallback((t: { pieces: number; sqft: number }) => setGradeTotals(t), []);
 
-  const allKpis = useMemo(() => [
-    { l: 'Receipt lots pending QR', v: stats?.lots_pending ?? 0 },
-    { l: 'QR-tagged leathers', v: stats?.qr_count ?? 0 },
-    { l: 'Awaiting put-away', v: stats?.awaiting_putaway ?? 0 },
-    { l: 'Open pick lists', v: stats?.open_picks ?? 0 },
+  const days = (d: number | null | undefined) => (d == null ? undefined : `Oldest: ${d} day${d === 1 ? '' : 's'}`);
+  const allKpis: { l: string; v: string | number; sub?: string }[] = useMemo(() => [
+    { l: 'Receipt lots pending QR', v: stats?.lots_pending ?? 0, sub: days(stats?.lots_pending_days) },
+    { l: 'Inspection pending', v: stats?.inspection_pending ?? 0, sub: days(stats?.inspection_pending_days) },
+    { l: 'Awaiting put-away', v: stats?.awaiting_putaway ?? 0, sub: days(stats?.awaiting_putaway_days) },
+    { l: 'Open pick lists', v: stats?.open_picks ?? 0, sub: `Total pick lists: ${stats?.total_picks ?? 0}` },
   ], [stats]);
   const kpis = step === 'grade'
     ? [...allKpis, { l: 'Total scanned pieces', v: gradeTotals.pieces }, { l: 'Total sq.ft', v: gradeTotals.sqft.toFixed(2) }]
@@ -647,6 +648,7 @@ export default function RMWarehouse() {
           <div key={k.l} className="bg-white border border-slate-200 rounded-xl p-4">
             <div className="text-xs text-slate-500">{k.l}</div>
             <div className="text-2xl font-semibold text-slate-800 mt-1">{k.v}</div>
+            {k.sub && <div className="text-xs text-slate-500 mt-0.5">{k.sub}</div>}
           </div>
         ))}
       </div>
@@ -661,3 +663,5 @@ export default function RMWarehouse() {
     </div>
   );
 }
+
+

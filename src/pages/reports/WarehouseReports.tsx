@@ -20,8 +20,10 @@ export default function WarehouseReports() {
         { key: 'closing-stock', label: 'Closing Stock', render: () => <WarehouseClosingStockReport embedded /> },
         { key: 'grading', label: 'Grading Report', render: () => <GradingReport embedded /> },
         { key: 'putaway', label: 'Put-away Report', render: () => <PutawayReport embedded /> },
-        { key: 'dispatch', label: 'Dispatch / Pick List', render: () => <DispatchReport embedded pickNo={pickNo} onClearPick={clearPick} /> },
+        { key: 'picklist', label: 'Pick List', render: () => <DispatchReport embedded mode="picklist" pickNo={pickNo} onClearPick={clearPick} /> },
+        { key: 'dispatch', label: 'Dispatched', render: () => <DispatchReport embedded mode="dispatched" pickNo={pickNo} onClearPick={clearPick} /> },
       ]}
     />
   );
 }
+

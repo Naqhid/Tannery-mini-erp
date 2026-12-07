@@ -23,7 +23,7 @@ export default function GradingReport({ embedded }: { embedded?: boolean }) {
   }, []);
 
   const columns: Column<Row>[] = [
-    { key: 'piece_code', header: 'Barcode / QR No', render: r => <span className="font-mono text-blue-700">{r.piece_code}</span> },
+    { key: 'piece_code', header: 'QR No', render: r => <span className="font-mono text-blue-700">{r.piece_code}</span> },
     { key: 'receipt_date', header: 'Receipt Date', render: r => fmtDate(r.receipt_date) },
     { key: 'lot_no', header: 'GRN / Lot No' },
     { key: 'supplier_name', header: 'Supplier' },
@@ -31,7 +31,6 @@ export default function GradingReport({ embedded }: { embedded?: boolean }) {
     { key: 'grade', header: 'Grade', render: r => (r.grade ? GRADE_LABEL[r.grade] || r.grade : '') },
     { key: 'sqft', header: 'Sq.ft', align: 'right', render: r => (r.sqft == null ? '' : fmtQty(r.sqft)) },
     { key: 'graded_at', header: 'Graded On', render: r => (r.graded_at ? fmtDate(r.graded_at) : '') },
-    { key: 'rack_location', header: 'Rack Location', render: r => r.rack_location || '' },
     { key: 'status', header: 'Status', render: r => (r.grade ? r.status : <span className="text-amber-600 font-medium">Pending grading</span>) },
   ];
 
@@ -61,7 +60,7 @@ export default function GradingReport({ embedded }: { embedded?: boolean }) {
           </td>
           <td className="px-4 py-3 text-sm">A {totals.a_count} · B {totals.b_count} · C {totals.c_count} · D {totals.d_count}</td>
           <td className="px-4 py-3 text-sm text-right">{fmtQty(totals.total_sqft)}</td>
-          <td colSpan={3} />
+          <td colSpan={2} />
         </tr>
       )}
     />

@@ -11,7 +11,12 @@ export async function stats(_req, res, next) {
     const [[r]] = await pool.query(
       `SELECT
          (SELECT COUNT(*) FROM rmw_lots WHERE qr_generated = 0) AS lots_pending,
+         (SELECT DATEDIFF(CURDATE(), MIN(receipt_date)) FROM rmw_lots WHERE qr_generated = 0) AS lots_pending_days,
          (SELECT COUNT(*) FROM rmw_pieces) AS qr_count,
+         (SELECT COUNT(*) FROM rmw_pieces WHERE grade IS NULL) AS inspection_pending,
+         (SELECT DATEDIFF(CURDATE(), MIN(l.receipt_date)) FROM rmw_pieces p JOIN rmw_lots l ON l.id = p.lot_id WHERE p.grade IS NULL) AS inspection_pending_days,
+         (SELECT DATEDIFF(CURDATE(), MIN(DATE(graded_at))) FROM rmw_pieces WHERE grade IS NOT NULL AND grade <> 'D' AND rack_location IS NULL) AS awaiting_putaway_days,
+         (SELECT COUNT(*) FROM rmw_pick_lists) AS total_picks,
          (SELECT COUNT(*) FROM rmw_pieces WHERE grade IS NOT NULL AND grade <> 'D' AND rack_location IS NULL) AS awaiting_putaway,
          (SELECT COUNT(*) FROM rmw_pick_lists WHERE status = 'Open') AS open_picks,
          (SELECT COUNT(*) FROM rmw_pieces WHERE status = 'Stored') AS in_stock`
@@ -360,3 +365,4 @@ export async function confirmDispatch(req, res, next) {
     next(err);
   } finally { conn.release(); }
 }
+
