@@ -58,12 +58,12 @@ export default function PutawayReport({ embedded }: { embedded?: boolean }) {
       }
       footer={(_rows, totals) => totals && (
         <tr>
-          <td className="px-4 py-3 text-sm" colSpan={6}>Total {totals.total_pieces} pcs</td>
-          <td className="px-4 py-3 text-sm text-right">{fmtQty(totals.total_sqft)} sq.ft</td>
+          <td className="px-4 py-3 text-sm text-right whitespace-nowrap" colSpan={7}>Total {totals.total_pieces} pcs · {fmtQty(totals.total_sqft)} sq.ft</td>
           <td colSpan={2} />
         </tr>
       )}
     />
   );
 }
+
 
