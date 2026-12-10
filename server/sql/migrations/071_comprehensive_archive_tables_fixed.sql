@@ -242,7 +242,7 @@ PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 SET @c := (SELECT COUNT(*) FROM information_schema.TABLES 
   WHERE TABLE_SCHEMA=@db AND TABLE_NAME='physical_stock_items_archive');
 SET @sql := IF(@c=0,
-  'CREATE TABLE physical_stock_items_archive LIKE physical_stock_items',
+  'CREATE TABLE physical_stock_items_archive LIKE physical_stock_entry_items',
   'SELECT 1');
 PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 
