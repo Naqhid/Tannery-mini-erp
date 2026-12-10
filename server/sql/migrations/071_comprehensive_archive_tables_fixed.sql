@@ -51,7 +51,7 @@ PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 SET @c := (SELECT COUNT(*) FROM information_schema.COLUMNS 
   WHERE TABLE_SCHEMA=@db AND TABLE_NAME='material_receipts_archive' AND COLUMN_NAME='archived_at');
 SET @sql := IF(@c=0,
-  "ALTER TABLE material_receipts_archive ADD COLUMN archived_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP AFTER updated_at",
+  "ALTER TABLE material_receipts_archive ADD COLUMN archived_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP",
   'SELECT 1');
 PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 
@@ -73,7 +73,7 @@ PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 SET @c := (SELECT COUNT(*) FROM information_schema.COLUMNS 
   WHERE TABLE_SCHEMA=@db AND TABLE_NAME='material_receipt_items_archive' AND COLUMN_NAME='archived_at');
 SET @sql := IF(@c=0,
-  "ALTER TABLE material_receipt_items_archive ADD COLUMN archived_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP AFTER updated_at",
+  "ALTER TABLE material_receipt_items_archive ADD COLUMN archived_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP",
   'SELECT 1');
 PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 
@@ -95,7 +95,7 @@ PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 SET @c := (SELECT COUNT(*) FROM information_schema.COLUMNS 
   WHERE TABLE_SCHEMA=@db AND TABLE_NAME='material_issues_archive' AND COLUMN_NAME='archived_at');
 SET @sql := IF(@c=0,
-  "ALTER TABLE material_issues_archive ADD COLUMN archived_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP AFTER updated_at",
+  "ALTER TABLE material_issues_archive ADD COLUMN archived_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP",
   'SELECT 1');
 PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 
@@ -117,7 +117,7 @@ PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 SET @c := (SELECT COUNT(*) FROM information_schema.COLUMNS 
   WHERE TABLE_SCHEMA=@db AND TABLE_NAME='material_issue_items_archive' AND COLUMN_NAME='archived_at');
 SET @sql := IF(@c=0,
-  "ALTER TABLE material_issue_items_archive ADD COLUMN archived_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP AFTER updated_at",
+  "ALTER TABLE material_issue_items_archive ADD COLUMN archived_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP",
   'SELECT 1');
 PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 
@@ -139,7 +139,7 @@ PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 SET @c := (SELECT COUNT(*) FROM information_schema.COLUMNS 
   WHERE TABLE_SCHEMA=@db AND TABLE_NAME='stock_transfers_archive' AND COLUMN_NAME='archived_at');
 SET @sql := IF(@c=0,
-  "ALTER TABLE stock_transfers_archive ADD COLUMN archived_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP AFTER updated_at",
+  "ALTER TABLE stock_transfers_archive ADD COLUMN archived_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP",
   'SELECT 1');
 PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 
@@ -161,7 +161,7 @@ PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 SET @c := (SELECT COUNT(*) FROM information_schema.COLUMNS 
   WHERE TABLE_SCHEMA=@db AND TABLE_NAME='stock_transfer_items_archive' AND COLUMN_NAME='archived_at');
 SET @sql := IF(@c=0,
-  "ALTER TABLE stock_transfer_items_archive ADD COLUMN archived_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP AFTER updated_at",
+  "ALTER TABLE stock_transfer_items_archive ADD COLUMN archived_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP",
   'SELECT 1');
 PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 
@@ -183,7 +183,7 @@ PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 SET @c := (SELECT COUNT(*) FROM information_schema.COLUMNS 
   WHERE TABLE_SCHEMA=@db AND TABLE_NAME='outbound_deliveries_archive' AND COLUMN_NAME='archived_at');
 SET @sql := IF(@c=0,
-  "ALTER TABLE outbound_deliveries_archive ADD COLUMN archived_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP AFTER updated_at",
+  "ALTER TABLE outbound_deliveries_archive ADD COLUMN archived_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP",
   'SELECT 1');
 PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 
@@ -205,7 +205,7 @@ PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 SET @c := (SELECT COUNT(*) FROM information_schema.COLUMNS 
   WHERE TABLE_SCHEMA=@db AND TABLE_NAME='outbound_delivery_items_archive' AND COLUMN_NAME='archived_at');
 SET @sql := IF(@c=0,
-  "ALTER TABLE outbound_delivery_items_archive ADD COLUMN archived_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP AFTER updated_at",
+  "ALTER TABLE outbound_delivery_items_archive ADD COLUMN archived_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP",
   'SELECT 1');
 PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 
@@ -227,7 +227,7 @@ PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 SET @c := (SELECT COUNT(*) FROM information_schema.COLUMNS 
   WHERE TABLE_SCHEMA=@db AND TABLE_NAME='physical_stock_entries_archive' AND COLUMN_NAME='archived_at');
 SET @sql := IF(@c=0,
-  "ALTER TABLE physical_stock_entries_archive ADD COLUMN archived_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP AFTER updated_at",
+  "ALTER TABLE physical_stock_entries_archive ADD COLUMN archived_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP",
   'SELECT 1');
 PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 
@@ -249,7 +249,7 @@ PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 SET @c := (SELECT COUNT(*) FROM information_schema.COLUMNS 
   WHERE TABLE_SCHEMA=@db AND TABLE_NAME='physical_stock_items_archive' AND COLUMN_NAME='archived_at');
 SET @sql := IF(@c=0,
-  "ALTER TABLE physical_stock_items_archive ADD COLUMN archived_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP AFTER updated_at",
+  "ALTER TABLE physical_stock_items_archive ADD COLUMN archived_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP",
   'SELECT 1');
 PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 
