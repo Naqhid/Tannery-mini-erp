@@ -18,7 +18,7 @@ PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 SET @c := (SELECT COUNT(*) FROM information_schema.COLUMNS 
   WHERE TABLE_SCHEMA=@db AND TABLE_NAME='stock_ledger_archive' AND COLUMN_NAME='archived_at');
 SET @sql := IF(@c=0,
-  "ALTER TABLE stock_ledger_archive ADD COLUMN archived_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP AFTER updated_at",
+  "ALTER TABLE stock_ledger_archive ADD COLUMN archived_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP",
   'SELECT 1');
 PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 
@@ -26,7 +26,7 @@ PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 SET @c := (SELECT COUNT(*) FROM information_schema.COLUMNS 
   WHERE TABLE_SCHEMA=@db AND TABLE_NAME='stock_ledger' AND COLUMN_NAME='archived');
 SET @sql := IF(@c=0,
-  "ALTER TABLE stock_ledger ADD COLUMN archived TINYINT(1) DEFAULT 0 AFTER updated_at",
+  "ALTER TABLE stock_ledger ADD COLUMN archived TINYINT(1) DEFAULT 0",
   'SELECT 1');
 PREPARE s FROM @sql; EXECUTE s; DEALLOCATE PREPARE s;
 
