@@ -182,7 +182,7 @@ export async function stockSummary({ warehouse_id, group_id, as_on_date, search,
 
 // ─── Stock Valuation ─────────────────────────────────────────────────────────
 // Same source as summary but focussed on value; positive qty only.
-export async function stockValuation({ warehouse_id, group_id, origin, search, page = 1, limit = 10, sortBy, sortOrder }) {
+export async function stockValuation({ warehouse_id, warehouse_type, group_id, origin, search, page = 1, limit = 10, sortBy, sortOrder }) {
   const params = [];
   // Live stock is derived from stock_ledger (single source of truth): the latest
   // running balance per (warehouse, material). `ledgerStock` exposes the same
@@ -206,6 +206,7 @@ export async function stockValuation({ warehouse_id, group_id, origin, search, p
   )`;
   let where = 'ws.current_qty <> 0';
   if (warehouse_id) { where += ' AND ws.warehouse_id = ?'; params.push(warehouse_id); }
+  if (warehouse_type) { where += ' AND w.warehouse_type = ?'; params.push(warehouse_type); }
   if (group_id) { where += ' AND m.group_id = ?'; params.push(group_id); }
   if (origin === 'local') {
     where += ' AND (m.currency = ? OR m.currency IS NULL OR m.currency = "")'; params.push('INR');
@@ -258,11 +259,13 @@ export async function stockValuation({ warehouse_id, group_id, origin, search, p
 
   const [[{ total }]] = await pool.query(
     `SELECT COUNT(*) AS total FROM ${ledgerStock} ws
-     JOIN materials m ON ws.material_id = m.id WHERE ${where}`, params
+     JOIN materials m ON ws.material_id = m.id
+     LEFT JOIN warehouses w ON ws.warehouse_id = w.id WHERE ${where}`, params
   );
   const [[totals]] = await pool.query(
     `SELECT COALESCE(SUM(ws.current_qty * ws.avg_unit_cost),0) AS total_value
-     FROM ${ledgerStock} ws JOIN materials m ON ws.material_id = m.id WHERE ${where}`, params
+     FROM ${ledgerStock} ws JOIN materials m ON ws.material_id = m.id
+     LEFT JOIN warehouses w ON ws.warehouse_id = w.id WHERE ${where}`, params
   );
 
   return { rows, total, totals };

@@ -23,9 +23,9 @@ export async function stockValuation(req, res, next) {
 
 export async function warehouseClosingStock(req, res, next) {
   try {
-    const { warehouse_id, group_id, origin, dispatched, search, sortBy, sortOrder } = req.query;
+    const { warehouse_id, warehouse_type, group_id, origin, dispatched, search, sortBy, sortOrder } = req.query;
     const { page, limit } = req;
-    const result = await model.warehouseClosingStock({ warehouse_id, group_id, origin, dispatched, search, page, limit, sortBy, sortOrder });
+    const result = await model.warehouseClosingStock({ warehouse_id, warehouse_type, group_id, origin, dispatched, search, page, limit, sortBy, sortOrder });
     shape(res, result, page, limit);
   } catch (err) { next(err); }
 }

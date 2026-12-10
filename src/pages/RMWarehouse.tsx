@@ -217,8 +217,8 @@ function StepQr({ reload, stats }: { reload: () => void; stats: Stats | null }) 
     const esc = (s: string) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
     const top = esc([lot?.article, lot?.supplier_name].filter(Boolean).join(' / '));
     const dt = esc(lot ? fmtDate(lot.receipt_date) : '');
-    const css = '@page{margin:0.25in}body{margin:0;font-family:Arial}.g{display:flex;flex-wrap:wrap;gap:0.08in}.l{width:1in;height:1in;box-sizing:border-box;border:1px solid #000;padding:2px;text-align:center;overflow:hidden;page-break-inside:avoid;display:flex;flex-direction:column;align-items:center;justify-content:space-between}.l img{width:0.58in;height:0.58in}.t{font:bold 6px/7px Arial;max-height:14px;overflow:hidden;width:100%}.c{font:6px/7px monospace;width:100%}';
-    w.document.write(`<html><head><title>QR labels ${esc(lot?.lot_no || '')}</title><style>${css}</style></head><body><div class="g">${pieces.map((p, i) => `<div class="l"><div class="t">${top}</div><img src="${imgs[i]}"/><div class="c">${esc(shortCode(p.piece_code))}<br/>${dt}${p.per_piece_kg ? `<br/>${Number(p.per_piece_kg).toFixed(3)} kg` : ''}</div></div>`).join('')}</div><script>window.onload=function(){window.print()}<\/script></body></html>`);
+    const css = '@page{size:48mm 20mm;margin:0}*{box-sizing:border-box}body{margin:0;font-family:Arial}.l{width:48mm;height:20mm;padding:1mm;display:flex;flex-direction:row;align-items:center;gap:1.5mm;overflow:hidden;page-break-after:always;page-break-inside:avoid}.l img{width:17mm;height:17mm;flex:none}.r{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:0.5mm}.t{font:bold 6.5px/7.5px Arial;max-height:15px;overflow:hidden}.c{font:6.5px/7.5px monospace;word-break:break-all}';
+    w.document.write(`<html><head><title>QR labels ${esc(lot?.lot_no || '')}</title><style>${css}</style></head><body><div>${pieces.map((p, i) => `<div class="l"><img src="${imgs[i]}"/><div class="r"><div class="t">${top}</div><div class="c">${esc(shortCode(p.piece_code))}<br/>${dt}${p.per_piece_kg ? `<br/>${Number(p.per_piece_kg).toFixed(3)} kg` : ''}</div></div></div>`).join('')}</div><script>window.onload=function(){window.print()}<\/script></body></html>`);
     w.document.close();
   };
 
@@ -298,6 +298,8 @@ function StepQr({ reload, stats }: { reload: () => void; stats: Stats | null }) 
 }
 
 // ---------------- Step 2 ----------------
+interface FgRow { id: number; production_date: string; transaction_no: string; plan_no: string; process_stage: string; article: string; color: string; uom: string; input_qty: number; output_qty: number; rejection_qty: number; wip_qty: number }
+
 function StepGrade({ reload, onTotals }: { reload: () => void; onTotals: (t: { pieces: number; sqft: number }) => void }) {
   const navigate = useNavigate();
   const [pieces, setPieces] = useState<Piece[]>([]);
@@ -305,6 +307,17 @@ function StepGrade({ reload, onTotals }: { reload: () => void; onTotals: (t: { p
   const [code, setCode] = useState('');
   const [sqft, setSqft] = useState('');
   const [busy, setBusy] = useState(false);
+  const [invertType, setInvertType] = useState<'raw_material' | 'fg'>('raw_material');
+  const [fgRows, setFgRows] = useState<FgRow[]>([]);
+  useEffect(() => {
+    if (invertType !== 'fg') return;
+    // Latest daily-production transaction per plan.
+    api<{ data: FgRow[] }>('/reports/production/daily-output?limit=500').then((r) => {
+      const latest = new Map<string, FgRow>();
+      [...(r.data || [])].sort((a, b) => (String(b.production_date).localeCompare(String(a.production_date))) || (b.id - a.id)).forEach((x) => { if (!latest.has(x.plan_no)) latest.set(x.plan_no, x); });
+      setFgRows([...latest.values()]);
+    }).catch((e) => toast.error(errMsg(e)));
+  }, [invertType]);
   const sqftRef = useRef<HTMLInputElement>(null);
   const codeRef = useRef<HTMLInputElement>(null);
 
@@ -328,6 +341,14 @@ function StepGrade({ reload, onTotals }: { reload: () => void; onTotals: (t: { p
   return (
     <>
       <h2 className="text-base font-semibold text-slate-800 mb-3">2. Inspection & grade mapping</h2>
+<div className="mb-3 max-w-xs"><label className={labelCls}>Invert type</label>
+        <select className={inputCls} value={invertType} onChange={(e) => setInvertType(e.target.value as 'raw_material' | 'fg')}><option value="raw_material">Raw material</option><option value="fg">FG</option></select></div>
+      {invertType === 'fg' ? (
+        <div className="overflow-auto max-h-96 border border-slate-200 rounded-lg">
+          <table className="w-full min-w-[800px]"><thead><tr><th className={th}>Plan No</th><th className={th}>Article</th><th className={th}>Color</th><th className={th}>Stage</th><th className={th}>Date</th><th className={th}>Txn No</th><th className={th}>Input</th><th className={th}>Output Qty</th><th className={th}>Rejection</th><th className={th}>WIP</th><th className={th}>UOM</th></tr></thead>
+            <tbody>{fgRows.map((x) => (<tr key={x.id}><td className={`${td} font-mono`}>{x.plan_no}</td><td className={td}>{x.article}</td><td className={td}>{x.color}</td><td className={td}>{x.process_stage}</td><td className={td}>{fmtDate(x.production_date)}</td><td className={td}>{x.transaction_no}</td><td className={td}>{x.input_qty}</td><td className={td}>{x.output_qty}</td><td className={td}>{x.rejection_qty}</td><td className={td}>{x.wip_qty}</td><td className={td}>{x.uom}</td></tr>))}{fgRows.length === 0 && <tr><td className={td} colSpan={11}>No daily production output found.</td></tr>}</tbody></table>
+        </div>
+      ) : (<>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         <div><label className={labelCls}>Grade master</label>
           <select className={inputCls} value={grade} onChange={(e) => setGrade(e.target.value)}><option value="">None</option>{GRADES.map((g) => <option key={g.v} value={g.v}>{g.l}</option>)}</select></div>
@@ -342,6 +363,7 @@ function StepGrade({ reload, onTotals }: { reload: () => void; onTotals: (t: { p
             <tr key={p.id}><td className={`${td} font-mono`}>{p.piece_code}</td><td className={td}>{p.lot_no}</td><td className={td}>{p.article}</td><td className={td}>{p.grade || 'Pending'}</td><td className={td}>{p.sqft == null ? '—' : Number(p.sqft).toFixed(2)}</td></tr>
           ))}{pieces.length === 0 && <tr><td className={td} colSpan={5}>No leather yet. Generate QR codes in step 1.</td></tr>}</tbody></table>
       </div>
+      </>)}
       <NextBar step="grade" canNext={graded > 0} nextHint="Grade at least one leather to continue" onNext={() => navigate('/rm-warehouse/putaway')} />
     </>
   );

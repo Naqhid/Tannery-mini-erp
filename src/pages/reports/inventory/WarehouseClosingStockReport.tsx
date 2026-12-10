@@ -14,6 +14,7 @@ interface Row extends Record<string, unknown> {
 
 export default function WarehouseClosingStockReport({ embedded }: { embedded?: boolean }) {
   const [warehouse, setWarehouse] = useState('');
+  const [whType, setWhType] = useState('');
   const [group, setGroup] = useState('');
   const [origin, setOrigin] = useState('');
   // Grade quantities count only non-dispatched leathers (dispatched = 0) by default.
@@ -51,9 +52,11 @@ export default function WarehouseClosingStockReport({ embedded }: { embedded?: b
       showDate={false}
       embedded={embedded}
       exportFileName="Warehouse_Closing_Stock"
-      extraParams={{ warehouse_id: warehouse, group_id: group, origin, dispatched: dispatched || 'all' }}
+      extraParams={{ warehouse_id: warehouse, warehouse_type: whType, group_id: group, origin, dispatched: dispatched || 'all' }}
       filterControls={
         <>
+          <FilterSelect label="Warehouse Type" value={whType} onChange={setWhType} minWidth={170}
+            options={[{ value: 'Raw Material', label: 'Raw Material' }, { value: 'Finished Goods', label: 'FG' }]} />
           <FilterSelect label="Warehouse" value={warehouse} onChange={setWarehouse} options={opts.warehouses.map(w => ({ value: String(w.id), label: w.name }))} />
           <FilterSelect label="Dispatched" value={dispatched} onChange={setDispatched} minWidth={170}
             options={[{ value: '0', label: '0 - Not dispatched' }, { value: '1', label: '1 - Dispatched' }]} />

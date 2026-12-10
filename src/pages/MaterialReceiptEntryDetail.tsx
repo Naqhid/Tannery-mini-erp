@@ -8,7 +8,7 @@ import SearchableSelect from '../components/ui/SearchableSelect';
 import DualDateInput from '../components/ui/DualDateInput';
 import api from '../lib/api';
 
-interface Warehouse { id: number; code: string; name: string; }
+interface Warehouse { id: number; code: string; name: string; warehouse_type?: string; }
 interface Supplier { id: number; code: string; name: string; state?: string; state_name?: string; }
 interface Material { id: number; code: string; name: string; uom: string; primary_uom_name?: string; secondary_uom_name?: string; currency?: string; rate?: number | string; last_purchase_price?: number | string; standard_cost?: number | string; category_name?: string; category?: string; group_name?: string; display_name?: string; group_gst_rate?: number | string; }
 interface Item {
@@ -102,6 +102,17 @@ export default function MaterialReceiptEntryDetail() {
   const [receipt, setReceipt] = useState<ReceiptData>(emptyReceipt);
   const [items, setItems] = useState<Item[]>([{ ...emptyItem, _key: genKey() }]);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
+  // Measurement entries are internal FG transfers: no supplier-document fields, FG warehouse, Transfer type.
+  const [measurement, setMeasurement] = useState(false);
+  const fgWarehouse = warehouses.find((w) => w.warehouse_type === 'Finished Goods');
+  const toggleMeasurement = (on: boolean) => {
+    setMeasurement(on);
+    if (!on) return;
+    setReceipt((p) => ({ ...p, challan_no: '', challan_date: '', purchase_order_no: '', po_date: '', receipt_type: 'Transfer', warehouse_id: fgWarehouse ? String(fgWarehouse.id) : p.warehouse_id }));
+  };
+  useEffect(() => {
+    if (measurement && fgWarehouse) setReceipt((p) => (p.warehouse_id === String(fgWarehouse.id) ? p : { ...p, warehouse_id: String(fgWarehouse.id) }));
+  }, [measurement, fgWarehouse]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [materials, setMaterials] = useState<Material[]>([]);
   const [loading, setLoading] = useState(!isNew);
@@ -604,18 +615,19 @@ export default function MaterialReceiptEntryDetail() {
           </div>
           <Input label="Receipt Date" type="date" required value={receipt.receipt_date} onChange={(e) => update('receipt_date', e.target.value)} />
           <Select label="Supplier" required options={[{ value: '', label: 'Select supplier' }, ...suppliers.map((s) => ({ value: String(s.id), label: `${s.name}` }))]} value={receipt.supplier_id} onChange={(e) => update('supplier_id', e.target.value)} addNewPath="/supplier-master/new" addNewLabel="Add Supplier" />
-          <Input label="Challan / Invoice No." value={receipt.challan_no} onChange={(e) => update('challan_no', e.target.value)} placeholder="INV-4587" />
-          <Input label="Challan / Invoice Date" type="date" value={receipt.challan_date} onChange={(e) => update('challan_date', e.target.value)} />
+          <Select label="Entry Mode" options={[{ value: 'standard', label: 'Standard' }, { value: 'measurement', label: 'Measurement' }]} value={measurement ? 'measurement' : 'standard'} onChange={(e) => toggleMeasurement(e.target.value === 'measurement')} />
+          <Input label="Challan / Invoice No." disabled={measurement} value={receipt.challan_no} onChange={(e) => update('challan_no', e.target.value)} placeholder="INV-4587" />
+          <Input label="Challan / Invoice Date" type="date" disabled={measurement} value={receipt.challan_date} onChange={(e) => update('challan_date', e.target.value)} />
           {/* Row 2 */}
-          <Input label="Purchase Order No." value={receipt.purchase_order_no} onChange={(e) => update('purchase_order_no', e.target.value)} placeholder="Enter PO No." />
-          <Input label="PO Date" type="date" value={receipt.po_date} onChange={(e) => update('po_date', e.target.value)} />
+          <Input label="Purchase Order No." disabled={measurement} value={receipt.purchase_order_no} onChange={(e) => update('purchase_order_no', e.target.value)} placeholder="Enter PO No." />
+          <Input label="PO Date" type="date" disabled={measurement} value={receipt.po_date} onChange={(e) => update('po_date', e.target.value)} />
           <Input label="LR / GRN No." value={receipt.lr_grn_no} onChange={(e) => update('lr_grn_no', e.target.value)} placeholder="LR-7896" />
           <Input label="LR / GRN Date" type="date" value={receipt.lr_grn_date} onChange={(e) => update('lr_grn_date', e.target.value)} />
           <Input label="Transporter" value={receipt.transporter} onChange={(e) => update('transporter', e.target.value)} placeholder="Shree Logistics" />
           {/* Row 3 */}
-          <Select label="Warehouse / Store" required options={[{ value: '', label: 'Select warehouse' }, ...warehouses.map((w) => ({ value: String(w.id), label: `${w.name} (${w.code})` }))]} value={receipt.warehouse_id} onChange={(e) => update('warehouse_id', e.target.value)} addNewPath="/warehouse-master/new" addNewLabel="Add Warehouse" />
+          <Select label="Warehouse / Store" required disabled={measurement} options={[{ value: '', label: 'Select warehouse' }, ...warehouses.map((w) => ({ value: String(w.id), label: `${w.name} (${w.code})` }))]} value={receipt.warehouse_id} onChange={(e) => update('warehouse_id', e.target.value)} addNewPath="/warehouse-master/new" addNewLabel="Add Warehouse" />
           <Input label="Gate Entry No." value={receipt.gate_entry_no} onChange={(e) => update('gate_entry_no', e.target.value)} placeholder="GE-1254" />
-          <Select label="Receipt Type" options={RECEIPT_TYPES} value={receipt.receipt_type} onChange={(e) => update('receipt_type', e.target.value)} />
+          <Select label="Receipt Type" disabled={measurement} options={RECEIPT_TYPES} value={receipt.receipt_type} onChange={(e) => update('receipt_type', e.target.value)} />
           <div className="lg:col-span-2">
             <label className="block text-xs font-medium text-gray-900 mb-1">Remarks</label>
             <textarea
