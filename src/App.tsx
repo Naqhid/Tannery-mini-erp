@@ -101,10 +101,12 @@ import DepartmentMaster from './pages/DepartmentMaster';
 import DepartmentMasterForm from './pages/DepartmentMasterForm';
 // Reports Module (grouped into 5 tabbed pages)
 import InventoryReports from './pages/reports/InventoryReports';
+import WarehouseReports from './pages/reports/WarehouseReports';
 import ProductionPlanReports from './pages/reports/ProductionPlanReports';
 import SalesOrderReports from './pages/reports/SalesOrderReports';
 import StageCostingReports from './pages/reports/StageCostingReports';
 import WipCostSummaryReport from './pages/reports/costing/WipCostSummaryReport';
+import RMWarehouse from './pages/RMWarehouse';
 
 const basename = import.meta.env.BASE_URL;
 
@@ -264,6 +266,7 @@ function App() {
             {/* Reports — five grouped, tabbed pages */}
             <Route path="reports" element={<Navigate to="/reports/inventory" replace />} />
             <Route path="reports/inventory" element={<InventoryReports />} />
+            <Route path="reports/warehouse" element={<WarehouseReports />} />
             <Route path="reports/production-plan" element={<ProductionPlanReports />} />
             {/* Actual Production Reports merged into Production Plan Reports */}
             <Route path="reports/actual-production" element={<Navigate to="/reports/production-plan" replace />} />
@@ -283,6 +286,8 @@ function App() {
             <Route path="business-units" element={<BusinessUnits />} />
             <Route path="database-backups" element={<DatabaseBackups />} />
             <Route path="data-templates" element={<DataTemplates />} />
+            <Route path="rm-warehouse" element={<Navigate to="/rm-warehouse/qr" replace />} />
+            <Route path="rm-warehouse/:step" element={<RMWarehouse />} />
             <Route path="notifications" element={<PlaceholderPage />} />
           </Route>
         </Routes>

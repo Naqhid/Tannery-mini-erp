@@ -182,11 +182,12 @@ export const businessUnitModel = createMasterModel(
 export const locationRackModel = createMasterModel(
   'location_racks',
   'LOC',
-  ['id', 'code', 'name', 'warehouse_id', 'description', 'status', 'created_at', 'updated_at'],
+  ['id', 'code', 'name', 'warehouse_id', 'total_std_weight_kg', 'description', 'status', 'created_at', 'updated_at'],
   ['name', 'code'],
   {
     uniqueFields: [{ fields: ['name'] }],
     filterableFields: ['warehouse_id'],
+    extraColumns: { total_std_weight_kg: 'number' },
   }
 );
 

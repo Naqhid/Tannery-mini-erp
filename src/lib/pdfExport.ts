@@ -1,6 +1,9 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
+// Company name printed on PDF headers/footers. Override with VITE_COMPANY_NAME.
+const COMPANY_NAME: string = import.meta.env.VITE_COMPANY_NAME || 'Demo';
+
 interface ExportConfig {
   title: string;
   subtitle?: string;
@@ -30,7 +33,7 @@ function buildPDF(config: ExportConfig): jsPDF {
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(14);
   doc.setTextColor(255, 255, 255);
-  doc.text('AKM LEATHER', 14, 12);
+  doc.text(COMPANY_NAME.toUpperCase(), 14, 12);
 
   // Title on right
   doc.setFontSize(11);
@@ -86,7 +89,7 @@ function buildPDF(config: ExportConfig): jsPDF {
     doc.setFontSize(7);
     doc.setTextColor(150, 150, 150);
     doc.text(`Page ${i} of ${pageCount}`, pageWidth - 14, pageH - 8, { align: 'right' });
-    doc.text('AKM Leather - Tannery ERP', 14, pageH - 8);
+    doc.text(`${COMPANY_NAME} - Tannery ERP`, 14, pageH - 8);
   }
 
   return doc;
@@ -134,7 +137,7 @@ function buildSectionedPDF(config: SectionedPdfConfig): jsPDF {
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(14);
   doc.setTextColor(255, 255, 255);
-  doc.text('AKM LEATHER', 14, 12);
+  doc.text(COMPANY_NAME.toUpperCase(), 14, 12);
   doc.setFontSize(11);
   doc.text(title, pageWidth - 14, 12, { align: 'right' });
 
@@ -206,7 +209,7 @@ function buildSectionedPDF(config: SectionedPdfConfig): jsPDF {
     doc.setFontSize(7);
     doc.setTextColor(150, 150, 150);
     doc.text(`Page ${i} of ${pageCount}`, pageWidth - 14, pageH - 8, { align: 'right' });
-    doc.text('AKM Leather - Tannery ERP', 14, pageH - 8);
+    doc.text(`${COMPANY_NAME} - Tannery ERP`, 14, pageH - 8);
   }
 
   return doc;

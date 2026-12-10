@@ -11,6 +11,7 @@ interface Props {
   title: string;
   subtitle: string;
   tabs: ReportTab[];
+  initialTab?: string;
 }
 
 /**
@@ -18,8 +19,8 @@ interface Props {
  * report (a ReportShell). Only the active tab's report is mounted so filters /
  * data are loaded lazily per tab.
  */
-export default function ReportTabs({ title, subtitle, tabs }: Props) {
-  const [active, setActive] = useState(tabs[0]?.key);
+export default function ReportTabs({ title, subtitle, tabs, initialTab }: Props) {
+  const [active, setActive] = useState(tabs.some(t => t.key === initialTab) ? initialTab : tabs[0]?.key);
   const activeTab = tabs.find(t => t.key === active) || tabs[0];
 
   return (

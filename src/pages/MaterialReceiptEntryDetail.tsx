@@ -8,7 +8,7 @@ import SearchableSelect from '../components/ui/SearchableSelect';
 import DualDateInput from '../components/ui/DualDateInput';
 import api from '../lib/api';
 
-interface Warehouse { id: number; code: string; name: string; }
+interface Warehouse { id: number; code: string; name: string; warehouse_type?: string; }
 interface Supplier { id: number; code: string; name: string; state?: string; state_name?: string; }
 interface Material { id: number; code: string; name: string; uom: string; primary_uom_name?: string; secondary_uom_name?: string; currency?: string; rate?: number | string; last_purchase_price?: number | string; standard_cost?: number | string; category_name?: string; category?: string; group_name?: string; display_name?: string; group_gst_rate?: number | string; }
 interface Item {
@@ -32,6 +32,8 @@ interface Item {
   expiry_date: string;
   manufacture_date: string;
   shelf_life_months: string;
+  total_weight_kg: string;
+  per_piece_kg: string;
 }
 
 interface ReceiptData {
@@ -58,7 +60,7 @@ interface ReceiptData {
   status: string;
 }
 
-const emptyItem: Item = { _key: '', material_id: '', material_code: '', material_name: '', uom: '', primary_uom: '', secondary_uom: '', order_qty: '', primary_uom_qty: '', secondary_uom_qty: '', currency: 'INR', exchange_rate: '1', rate_fc: '', rate_inr: 0, discount_percent: 0, amount_fc: 0, amount_inr: 0, expiry_date: '', manufacture_date: '', shelf_life_months: '' };
+const emptyItem: Item = { _key: '', material_id: '', material_code: '', material_name: '', uom: '', primary_uom: '', secondary_uom: '', order_qty: '', primary_uom_qty: '', secondary_uom_qty: '', currency: 'INR', exchange_rate: '1', rate_fc: '', rate_inr: 0, discount_percent: 0, amount_fc: 0, amount_inr: 0, expiry_date: '', manufacture_date: '', shelf_life_months: '', total_weight_kg: '', per_piece_kg: '' };
 
 // Expiry date = manufacture date + shelf life (in months). Non-editable, derived.
 function computeExpiryDate(manufactureDate: string, shelfLifeMonths: string): string {
@@ -100,6 +102,17 @@ export default function MaterialReceiptEntryDetail() {
   const [receipt, setReceipt] = useState<ReceiptData>(emptyReceipt);
   const [items, setItems] = useState<Item[]>([{ ...emptyItem, _key: genKey() }]);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
+  // Measurement entries are internal FG transfers: no supplier-document fields, FG warehouse, Transfer type.
+  const [measurement, setMeasurement] = useState(false);
+  const fgWarehouse = warehouses.find((w) => w.warehouse_type === 'Finished Goods');
+  const toggleMeasurement = (on: boolean) => {
+    setMeasurement(on);
+    if (!on) return;
+    setReceipt((p) => ({ ...p, challan_no: '', challan_date: '', purchase_order_no: '', po_date: '', receipt_type: 'Transfer', warehouse_id: fgWarehouse ? String(fgWarehouse.id) : p.warehouse_id }));
+  };
+  useEffect(() => {
+    if (measurement && fgWarehouse) setReceipt((p) => (p.warehouse_id === String(fgWarehouse.id) ? p : { ...p, warehouse_id: String(fgWarehouse.id) }));
+  }, [measurement, fgWarehouse]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [materials, setMaterials] = useState<Material[]>([]);
   const [loading, setLoading] = useState(!isNew);
@@ -174,6 +187,8 @@ export default function MaterialReceiptEntryDetail() {
         amount_inr: parseFloat(it.amount_inr) || parseFloat(it.amount) || 0,
         manufacture_date: it.manufacture_date?.split('T')[0] || '',
         shelf_life_months: it.shelf_life_months != null ? String(it.shelf_life_months) : '',
+        total_weight_kg: Number(it.total_weight_kg) > 0 ? String(Number(it.total_weight_kg)) : '',
+        per_piece_kg: Number(it.per_piece_kg) > 0 ? String(Number(it.per_piece_kg)) : '',
         expiry_date: it.expiry_date?.split('T')[0]
           || computeExpiryDate(it.manufacture_date?.split('T')[0] || '', it.shelf_life_months != null ? String(it.shelf_life_months) : ''),
       })));
@@ -299,6 +314,11 @@ export default function MaterialReceiptEntryDetail() {
         }
       }
 
+      // Per piece kg = total weight (kg) / secondary UOM qty
+      const secQty = parseFloat(updated.secondary_uom_qty) || 0;
+      const totalKg = parseFloat(updated.total_weight_kg) || 0;
+      updated.per_piece_kg = secQty > 0 && totalKg > 0 ? String(parseFloat((totalKg / secQty).toFixed(3))) : '';
+
       const isINR = (updated.currency || 'INR') === 'INR';
       const primaryQty = parseFloat(updated.primary_uom_qty) || 0;
       if (isINR) {
@@ -422,6 +442,8 @@ export default function MaterialReceiptEntryDetail() {
           expiry_date: i.expiry_date || null,
           manufacture_date: i.manufacture_date || null,
           shelf_life_months: i.shelf_life_months === '' ? null : Number(i.shelf_life_months),
+          total_weight_kg: parseFloat(i.total_weight_kg) || 0,
+          per_piece_kg: parseFloat(i.per_piece_kg) || 0,
         })),
       };
 
@@ -485,6 +507,8 @@ export default function MaterialReceiptEntryDetail() {
           expiry_date: i.expiry_date || null,
           manufacture_date: i.manufacture_date || null,
           shelf_life_months: i.shelf_life_months === '' ? null : Number(i.shelf_life_months),
+          total_weight_kg: parseFloat(i.total_weight_kg) || 0,
+          per_piece_kg: parseFloat(i.per_piece_kg) || 0,
         })),
       };
       if (isNew) {
@@ -540,6 +564,8 @@ export default function MaterialReceiptEntryDetail() {
           expiry_date: i.expiry_date || null,
           manufacture_date: i.manufacture_date || null,
           shelf_life_months: i.shelf_life_months === '' ? null : Number(i.shelf_life_months),
+          total_weight_kg: parseFloat(i.total_weight_kg) || 0,
+          per_piece_kg: parseFloat(i.per_piece_kg) || 0,
         })),
       };
       if (isNew) {
@@ -589,18 +615,19 @@ export default function MaterialReceiptEntryDetail() {
           </div>
           <Input label="Receipt Date" type="date" required value={receipt.receipt_date} onChange={(e) => update('receipt_date', e.target.value)} />
           <Select label="Supplier" required options={[{ value: '', label: 'Select supplier' }, ...suppliers.map((s) => ({ value: String(s.id), label: `${s.name}` }))]} value={receipt.supplier_id} onChange={(e) => update('supplier_id', e.target.value)} addNewPath="/supplier-master/new" addNewLabel="Add Supplier" />
-          <Input label="Challan / Invoice No." value={receipt.challan_no} onChange={(e) => update('challan_no', e.target.value)} placeholder="INV-4587" />
-          <Input label="Challan / Invoice Date" type="date" value={receipt.challan_date} onChange={(e) => update('challan_date', e.target.value)} />
+          <Select label="Entry Mode" options={[{ value: 'standard', label: 'Standard' }, { value: 'measurement', label: 'Measurement' }]} value={measurement ? 'measurement' : 'standard'} onChange={(e) => toggleMeasurement(e.target.value === 'measurement')} />
+          <Input label="Challan / Invoice No." disabled={measurement} value={receipt.challan_no} onChange={(e) => update('challan_no', e.target.value)} placeholder="INV-4587" />
+          <Input label="Challan / Invoice Date" type="date" disabled={measurement} value={receipt.challan_date} onChange={(e) => update('challan_date', e.target.value)} />
           {/* Row 2 */}
-          <Input label="Purchase Order No." value={receipt.purchase_order_no} onChange={(e) => update('purchase_order_no', e.target.value)} placeholder="Enter PO No." />
-          <Input label="PO Date" type="date" value={receipt.po_date} onChange={(e) => update('po_date', e.target.value)} />
+          <Input label="Purchase Order No." disabled={measurement} value={receipt.purchase_order_no} onChange={(e) => update('purchase_order_no', e.target.value)} placeholder="Enter PO No." />
+          <Input label="PO Date" type="date" disabled={measurement} value={receipt.po_date} onChange={(e) => update('po_date', e.target.value)} />
           <Input label="LR / GRN No." value={receipt.lr_grn_no} onChange={(e) => update('lr_grn_no', e.target.value)} placeholder="LR-7896" />
           <Input label="LR / GRN Date" type="date" value={receipt.lr_grn_date} onChange={(e) => update('lr_grn_date', e.target.value)} />
           <Input label="Transporter" value={receipt.transporter} onChange={(e) => update('transporter', e.target.value)} placeholder="Shree Logistics" />
           {/* Row 3 */}
-          <Select label="Warehouse / Store" required options={[{ value: '', label: 'Select warehouse' }, ...warehouses.map((w) => ({ value: String(w.id), label: `${w.name} (${w.code})` }))]} value={receipt.warehouse_id} onChange={(e) => update('warehouse_id', e.target.value)} addNewPath="/warehouse-master/new" addNewLabel="Add Warehouse" />
+          <Select label="Warehouse / Store" required disabled={measurement} options={[{ value: '', label: 'Select warehouse' }, ...warehouses.map((w) => ({ value: String(w.id), label: `${w.name} (${w.code})` }))]} value={receipt.warehouse_id} onChange={(e) => update('warehouse_id', e.target.value)} addNewPath="/warehouse-master/new" addNewLabel="Add Warehouse" />
           <Input label="Gate Entry No." value={receipt.gate_entry_no} onChange={(e) => update('gate_entry_no', e.target.value)} placeholder="GE-1254" />
-          <Select label="Receipt Type" options={RECEIPT_TYPES} value={receipt.receipt_type} onChange={(e) => update('receipt_type', e.target.value)} />
+          <Select label="Receipt Type" disabled={measurement} options={RECEIPT_TYPES} value={receipt.receipt_type} onChange={(e) => update('receipt_type', e.target.value)} />
           <div className="lg:col-span-2">
             <label className="block text-xs font-medium text-gray-900 mb-1">Remarks</label>
             <textarea
@@ -655,6 +682,8 @@ export default function MaterialReceiptEntryDetail() {
                 <th className="text-left py-3 px-3 text-[11px] font-bold text-gray-600 uppercase">Secondary UOM</th>
                 <th className="text-left py-3 px-3 text-[11px] font-bold text-gray-600 uppercase">Primary UOM Qty <span className="text-rose-500">*</span></th>
                 <th className="text-left py-3 px-3 text-[11px] font-bold text-gray-600 uppercase">Sec. UOM Qty</th>
+                <th className="text-left py-3 px-3 text-[11px] font-bold text-gray-600 uppercase">Total Weight (Kgs)</th>
+                <th className="text-left py-3 px-3 text-[11px] font-bold text-gray-600 uppercase">Per Piece Kg</th>
                 <th className="text-left py-3 px-3 text-[11px] font-bold text-gray-600 uppercase">Currency</th>
                 <th className="text-left py-3 px-3 text-[11px] font-bold text-gray-600 uppercase">Exchange Rate</th>
                 <th className="text-left py-3 px-3 text-[11px] font-bold text-gray-600 uppercase">Rate(FC)</th>
@@ -697,6 +726,13 @@ export default function MaterialReceiptEntryDetail() {
                       disabled={!item.secondary_uom || item.secondary_uom === 'NA'}
                       className={`w-full px-2 py-1.5 text-xs border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 min-w-[80px] text-right ${!item.secondary_uom || item.secondary_uom === 'NA' ? 'bg-gray-100 cursor-not-allowed' : ''}`} placeholder="0.00" />
                   </td>
+                  <td className="py-2.5 px-3">
+                    <input type="number" min="0" step="0.001" value={item.total_weight_kg}
+                      onChange={(e) => updateItem(item._key, 'total_weight_kg', e.target.value)}
+                      disabled={isPosted}
+                      className={`w-full px-2 py-1.5 text-xs border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 min-w-[90px] text-right ${isPosted ? 'bg-gray-100 cursor-not-allowed' : ''}`} placeholder="0.000" />
+                  </td>
+                  <td className="py-2.5 px-3 text-xs font-bold text-gray-700 text-right">{item.per_piece_kg ? Number(item.per_piece_kg).toFixed(3) : '-'}</td>
                   <td className="py-2.5 px-3 text-xs text-gray-700 font-medium">{item.currency || 'INR'}</td>
                   <td className="py-2.5 px-3">
                     <input type="number" value={item.currency === 'INR' ? '' : item.exchange_rate}

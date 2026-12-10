@@ -10,7 +10,7 @@ import {
 import Input from '../components/ui/Input';
 import Select from '../components/ui/Select';
 import SearchableSelect from '../components/ui/SearchableSelect';
-import api from '../lib/api';
+import api, { API_BASE } from '../lib/api';
 
 // ---- Types ----
 interface Customer { id: number; code: string; name: string; contact_person?: string; address?: string; billing_address?: string; shipping_address?: string; payment_terms?: string; city?: string; state?: string; state_name?: string; }
@@ -335,30 +335,43 @@ export default function SalesOrderDetail() {
       toast.error('Delivery Date is required for every item');
       return;
     }
-    // Delivery Date must be later than both the Order Date and the creation date.
-    // For a new order the creation date is today; for an existing one it's the
-    // stored created_at (falling back to the order date).
-    const toDay = (v?: string | number | null) => {
+    // Delivery Date must not be before the Order Date. For a brand-new order it
+    // also can't be before today (the creation date). We compare plain calendar
+    // dates as YYYY-MM-DD strings so there is no timezone/UTC drift that could
+    // wrongly reject a same-day value (e.g. an order created today with a
+    // same-day delivery date).
+    const toDayStr = (v?: string | number | null): string | null => {
       if (!v) return null;
+      if (typeof v === 'string') {
+        const m = v.match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+      }
       const d = new Date(v);
       if (Number.isNaN(d.getTime())) return null;
-      return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+      const pad = (n: number) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
     };
-    const orderDay = toDay(order.order_date);
-    const createdDay = isNew ? toDay(new Date().toISOString()) : toDay((order as any).created_at);
-    const floor = Math.max(orderDay ?? -Infinity, createdDay ?? -Infinity);
-    if (Number.isFinite(floor)) {
-      const headerDay = toDay(order.delivery_date);
-      if (headerDay != null && headerDay <= floor) {
-        toast.error('Delivery Date must be later than both the Order Date and the order creation date');
+    const todayStr = toDayStr(new Date());
+    const orderStr = toDayStr(order.order_date);
+    // The earliest allowed delivery date: the order date, and (for new orders
+    // only) today. String comparison is valid because the format is zero-padded
+    // ISO (YYYY-MM-DD) which sorts lexicographically the same as by date.
+    const floorStr = [orderStr, isNew ? todayStr : null]
+      .filter((s): s is string => !!s)
+      .sort()
+      .pop() || null;
+    if (floorStr) {
+      const headerStr = toDayStr(order.delivery_date);
+      if (headerStr && headerStr < floorStr) {
+        toast.error('Delivery Date must not be before the Order Date or the order creation date');
         return;
       }
       const badItem = order.items.findIndex(i => {
-        const d = toDay(i.delivery_date);
-        return d != null && d <= floor;
+        const d = toDayStr(i.delivery_date);
+        return d != null && d < floorStr;
       });
       if (badItem >= 0) {
-        toast.error(`Delivery Date for item ${badItem + 1} must be later than both the Order Date and the creation date`);
+        toast.error(`Delivery Date for item ${badItem + 1} must not be before the Order Date or the creation date`);
         return;
       }
     }
@@ -464,7 +477,7 @@ export default function SalesOrderDetail() {
       fd.append('category', uploadCategory);
       fd.append('remarks', uploadRemarks);
       const token = localStorage.getItem('tannery_token');
-      const res = await fetch(`/api/sales-orders/${id}/attachments`, {
+      const res = await fetch(`${API_BASE}/sales-orders/${id}/attachments`, {
         method: 'POST',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
         body: fd,
@@ -528,6 +541,26 @@ export default function SalesOrderDetail() {
     { id: 'attachments' as const, label: 'Attachments', icon: Paperclip, count: order.attachments.length },
     { id: 'remarks' as const, label: 'Remarks', icon: MessageSquare },
   ];
+
+  // Earliest allowed delivery date: the later of the Order Date and the order
+  // creation date (today for a new order). Used as the `min` on date pickers so
+  // a delivery date can't be set before the order was placed/created.
+  const toDateStr = (v?: string | number | null) => {
+    if (!v) return '';
+    // Keep date-only strings as-is so they aren't shifted by timezone.
+    if (typeof v === 'string') {
+      const m = v.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+    }
+    const d = new Date(v);
+    if (Number.isNaN(d.getTime())) return '';
+    // Use local calendar day for timestamps.
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  };
+  const todayDateStr = isNew ? toDateStr(new Date()) : '';
+  const orderDateStr = toDateStr(order.order_date);
+  const deliveryMinDate = [orderDateStr, todayDateStr].filter(Boolean).sort().pop() || '';
 
 
   return (
@@ -612,24 +645,9 @@ export default function SalesOrderDetail() {
           </div>
           {/* Row 3 */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="lg:col-span-2">
+            <div className="lg:col-span-3">
               <label className="block text-xs font-semibold text-gray-700 mb-1.5">Delivery Address</label>
               <textarea rows={3} value={order.delivery_address} onChange={(e) => updateField('delivery_address', e.target.value)} placeholder="Delivery address" className="w-full px-3 py-2.5 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 resize-none bg-white transition-all" />
-            </div>
-            <div className="space-y-3">
-              <Input
-                label="Shipped Qty"
-                type="number"
-                value={order.shipped_qty === '' ? '' : String(order.shipped_qty)}
-                onChange={(e) => updateField('shipped_qty', e.target.value)}
-                placeholder="0.00"
-              />
-              <Input
-                label="Shipped Date"
-                type="date"
-                value={order.shipped_date}
-                onChange={(e) => updateField('shipped_date', e.target.value)}
-              />
             </div>
             <div>
               <Select
@@ -801,7 +819,7 @@ export default function SalesOrderDetail() {
                             }} className="w-full px-2 py-1.5 text-xs border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400/30 min-w-[140px]" />
                           </td>
                           <td className="py-2.5 px-3.5">
-                            <input type="date" value={item.delivery_date} onChange={(e) => {
+                            <input type="date" value={item.delivery_date} min={deliveryMinDate} onChange={(e) => {
                               const newItems = order.items.map(it => it._key === item._key ? { ...it, delivery_date: e.target.value } : it);
                               setOrder(prev => ({ ...prev, items: newItems }));
                             }} className="w-full px-2 py-1.5 text-xs border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-400/30 min-w-[140px]" />

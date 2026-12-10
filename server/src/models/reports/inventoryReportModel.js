@@ -182,7 +182,7 @@ export async function stockSummary({ warehouse_id, group_id, as_on_date, search,
 
 // ─── Stock Valuation ─────────────────────────────────────────────────────────
 // Same source as summary but focussed on value; positive qty only.
-export async function stockValuation({ warehouse_id, group_id, origin, search, page = 1, limit = 10, sortBy, sortOrder }) {
+export async function stockValuation({ warehouse_id, warehouse_type, group_id, origin, search, page = 1, limit = 10, sortBy, sortOrder }) {
   const params = [];
   // Live stock is derived from stock_ledger (single source of truth): the latest
   // running balance per (warehouse, material). `ledgerStock` exposes the same
@@ -206,6 +206,7 @@ export async function stockValuation({ warehouse_id, group_id, origin, search, p
   )`;
   let where = 'ws.current_qty <> 0';
   if (warehouse_id) { where += ' AND ws.warehouse_id = ?'; params.push(warehouse_id); }
+  if (warehouse_type) { where += ' AND w.warehouse_type = ?'; params.push(warehouse_type); }
   if (group_id) { where += ' AND m.group_id = ?'; params.push(group_id); }
   if (origin === 'local') {
     where += ' AND (m.currency = ? OR m.currency IS NULL OR m.currency = "")'; params.push('INR');
@@ -223,6 +224,9 @@ export async function stockValuation({ warehouse_id, group_id, origin, search, p
     group_name: 'g.name',
     warehouse_name: 'w.name',
     uom: 'ws.uom',
+    primary_uom: 'primary_uom',
+    secondary_uom: 'secondary_uom',
+    secondary_qty: 'secondary_qty',
     closing_qty: 'closing_qty',
     avg_rate: 'avg_rate',
     stock_value: 'stock_value',
@@ -232,12 +236,19 @@ export async function stockValuation({ warehouse_id, group_id, origin, search, p
   const offset = (page - 1) * limit;
 
   const [rows] = await pool.query(
-    `SELECT ws.id, m.code AS material_code, m.name AS material_name,
+    `SELECT ws.id, ws.material_id, m.code AS material_code, m.name AS material_name,
        g.name AS group_name, w.name AS warehouse_name, ws.uom,
-       ws.current_qty AS closing_qty, ws.avg_unit_cost AS avg_rate,
+       COALESCE(pu.name, ws.uom) AS primary_uom, su.name AS secondary_uom,
+       ws.current_qty AS closing_qty,
+       CASE WHEN su.id IS NULL THEN NULL ELSE ws.current_qty * COALESCE(
+         (SELECT SUM(r.secondary_uom_qty) / NULLIF(SUM(r.primary_uom_qty), 0)
+            FROM material_receipt_items r WHERE r.material_id = m.id AND r.primary_uom_qty > 0), 0) END AS secondary_qty,
+       ws.avg_unit_cost AS avg_rate,
        (ws.current_qty * ws.avg_unit_cost) AS stock_value
      FROM ${ledgerStock} ws
      JOIN materials m ON ws.material_id = m.id
+     LEFT JOIN uom pu ON m.primary_uom_id = pu.id
+     LEFT JOIN uom su ON m.secondary_uom_id = su.id
      LEFT JOIN group_master g ON m.group_id = g.id
      LEFT JOIN warehouses w ON ws.warehouse_id = w.id
      WHERE ${where}
@@ -248,11 +259,13 @@ export async function stockValuation({ warehouse_id, group_id, origin, search, p
 
   const [[{ total }]] = await pool.query(
     `SELECT COUNT(*) AS total FROM ${ledgerStock} ws
-     JOIN materials m ON ws.material_id = m.id WHERE ${where}`, params
+     JOIN materials m ON ws.material_id = m.id
+     LEFT JOIN warehouses w ON ws.warehouse_id = w.id WHERE ${where}`, params
   );
   const [[totals]] = await pool.query(
     `SELECT COALESCE(SUM(ws.current_qty * ws.avg_unit_cost),0) AS total_value
-     FROM ${ledgerStock} ws JOIN materials m ON ws.material_id = m.id WHERE ${where}`, params
+     FROM ${ledgerStock} ws JOIN materials m ON ws.material_id = m.id
+     LEFT JOIN warehouses w ON ws.warehouse_id = w.id WHERE ${where}`, params
   );
 
   return { rows, total, totals };
@@ -680,4 +693,279 @@ export async function inventoryConsistencyCheck({ tolerance = 0.001 } = {}) {
   });
 
   return { checked: allKeys.size, discrepancies: rows };
+}
+
+// ─── Warehouse Closing Stock (with grade split) ──────────────────────────────
+// Same as the Closing Stock report plus A/B/C grade piece counts taken from the
+// RM warehouse put-away data (rmw_pieces with a rack location, not dispatched).
+// A lot is linked to a stock item when the lot article equals the item name, or
+// else when the lot's GRN (receipt_no) contains exactly one item.
+// balance_to_grading = closing qty - (A + B + C).
+// dispatched: '0' (default) = only pieces not yet dispatched, '1' = only
+// dispatched pieces, 'all' = both.
+export async function warehouseClosingStock({ dispatched, ...args }) {
+  const result = await stockValuation(args);
+  const dispFilter = dispatched === 'all' ? '' : dispatched === '1' ? 'AND p.dispatched = 1' : 'AND p.dispatched = 0';
+  const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const gradeMap = new Map(); // material_id -> { A, B, C }
+  try {
+    const [g] = await pool.query(
+      `SELECT l.lot_no, l.article, p.grade, COUNT(*) AS qty
+         FROM rmw_pieces p JOIN rmw_lots l ON l.id = p.lot_id
+        WHERE p.grade IN ('A','B','C') AND p.rack_location IS NOT NULL ${dispFilter}
+        GROUP BY l.lot_no, l.article, p.grade`
+    );
+    if (g.length) {
+      const [mats] = await pool.query('SELECT id, name FROM materials');
+      const byName = new Map(mats.map((m) => [norm(m.name), m.id]));
+      const [grn] = await pool.query(
+        `SELECT mr.receipt_no, mri.material_id
+           FROM material_receipts mr JOIN material_receipt_items mri ON mri.receipt_id = mr.id
+          WHERE mr.receipt_no IN (?)`, [[...new Set(g.map((x) => x.lot_no))]]
+      );
+      const grnMats = new Map();
+      for (const r of grn) {
+        const s = grnMats.get(r.receipt_no) || new Set();
+        s.add(r.material_id);
+        grnMats.set(r.receipt_no, s);
+      }
+      for (const r of g) {
+        let mid = byName.get(norm(r.article));
+        if (!mid) {
+          const s = grnMats.get(r.lot_no);
+          if (s && s.size === 1) mid = [...s][0];
+        }
+        if (!mid) continue;
+        const e = gradeMap.get(mid) || { A: 0, B: 0, C: 0 };
+        e[r.grade] += Number(r.qty);
+        gradeMap.set(mid, e);
+      }
+    }
+  } catch (err) {
+    if (err.code !== 'ER_NO_SUCH_TABLE') throw err;
+  }
+  result.rows = result.rows.map((r) => {
+    const e = gradeMap.get(r.material_id) || { A: 0, B: 0, C: 0 };
+    const closing = Number(r.closing_qty) || 0;
+    return {
+      ...r,
+      a_grade_qty: e.A,
+      b_grade_qty: e.B,
+      c_grade_qty: e.C,
+      balance_to_grading: Math.round((closing - e.A - e.B - e.C) * 1000) / 1000,
+    };
+  });
+  return result;
+}
+
+// ─── Grading Report (RM warehouse) ───────────────────────────────────────────
+// One row per leather QR / barcode. Grade, sq.ft and graded date stay NULL
+// (shown blank) until inspection is done. Date range filters on receipt date.
+// status: 'pending' = not graded yet, 'graded' = grade recorded.
+export async function gradingReport({ from_date, to_date, status, grade, article, search, page = 1, limit = 10, sortBy, sortOrder }) {
+  const params = [];
+  let where = '1=1';
+  if (from_date) { where += ' AND l.receipt_date >= ?'; params.push(from_date); }
+  if (to_date) { where += ' AND l.receipt_date <= ?'; params.push(to_date); }
+  if (status === 'pending') where += ' AND p.grade IS NULL';
+  else if (status === 'graded') where += ' AND p.grade IS NOT NULL';
+  if (grade) { where += ' AND p.grade = ?'; params.push(grade); }
+  if (article) { where += ' AND l.article = ?'; params.push(article); }
+  if (search) {
+    where += ' AND (p.piece_code LIKE ? OR l.lot_no LIKE ? OR l.article LIKE ? OR l.supplier_name LIKE ?)';
+    const t = `%${search}%`; params.push(t, t, t, t);
+  }
+
+  const sortMap = {
+    piece_code: 'p.piece_code',
+    receipt_date: 'l.receipt_date',
+    lot_no: 'l.lot_no',
+    supplier_name: 'l.supplier_name',
+    article: 'l.article',
+    grade: 'p.grade',
+    sqft: 'p.sqft',
+    graded_at: 'p.graded_at',
+    rack_location: 'p.rack_location',
+    status: 'p.status',
+  };
+  const ord = sortOrder === 'desc' ? 'DESC' : 'ASC';
+  const orderClause = sortMap[sortBy] ? `${sortMap[sortBy]} ${ord}, p.id` : 'l.receipt_date DESC, l.lot_no, p.piece_code';
+  const offset = (page - 1) * limit;
+  const baseFrom = `FROM rmw_pieces p JOIN rmw_lots l ON l.id = p.lot_id WHERE ${where}`;
+
+  const [rows] = await pool.query(
+    `SELECT p.id, p.piece_code, l.receipt_date, l.lot_no, l.supplier_name, l.article,
+            p.grade, p.sqft, p.graded_at, p.rack_location, p.stored_at, p.status
+     ${baseFrom}
+     ORDER BY ${orderClause}
+     LIMIT ? OFFSET ?`,
+    [...params, Number(limit), Number(offset)]
+  );
+  const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total ${baseFrom}`, params);
+  const [[totals]] = await pool.query(
+    `SELECT COUNT(*) AS total_pieces,
+            COALESCE(SUM(p.grade IS NULL), 0) AS pending_count,
+            COALESCE(SUM(p.grade = 'A'), 0) AS a_count,
+            COALESCE(SUM(p.grade = 'B'), 0) AS b_count,
+            COALESCE(SUM(p.grade = 'C'), 0) AS c_count,
+            COALESCE(SUM(p.grade = 'D'), 0) AS d_count,
+            COALESCE(SUM(p.sqft), 0) AS total_sqft
+     ${baseFrom}`, params
+  );
+  for (const k of Object.keys(totals)) totals[k] = Number(totals[k]) || 0;
+  return { rows, total, totals };
+}
+
+export async function gradingArticles() {
+  try {
+    const [r] = await pool.query('SELECT DISTINCT article FROM rmw_lots WHERE article IS NOT NULL AND article <> "" ORDER BY article');
+    return r.map((x) => x.article);
+  } catch (err) {
+    if (err.code === 'ER_NO_SUCH_TABLE') return [];
+    throw err;
+  }
+}
+
+// ─── Put-away Report (RM warehouse) ──────────────────────────────────────────
+// One row per leather. Default = put-away done (has a rack location).
+// status: 'in_stock' = stored / allocated, 'dispatched' = left the warehouse,
+//         'pending'  = graded A/B/C but not put away yet (rack, date blank).
+// Date range filters on the put-away date (graded date for pending rows).
+export async function putawayReport({ from_date, to_date, status, grade, article, rack, search, page = 1, limit = 10, sortBy, sortOrder }) {
+  const params = [];
+  let where;
+  if (status === 'pending') where = "p.rack_location IS NULL AND p.grade IN ('A','B','C')";
+  else if (status === 'in_stock') where = 'p.rack_location IS NOT NULL AND p.dispatched = 0';
+  else if (status === 'dispatched') where = 'p.rack_location IS NOT NULL AND p.dispatched = 1';
+  else where = 'p.rack_location IS NOT NULL';
+  const dateCol = 'DATE(COALESCE(p.stored_at, p.graded_at))';
+  if (from_date) { where += ` AND ${dateCol} >= ?`; params.push(from_date); }
+  if (to_date) { where += ` AND ${dateCol} <= ?`; params.push(to_date); }
+  if (grade) { where += ' AND p.grade = ?'; params.push(grade); }
+  if (article) { where += ' AND l.article = ?'; params.push(article); }
+  if (rack) { where += ' AND p.rack_location = ?'; params.push(rack); }
+  if (search) {
+    where += ' AND (p.piece_code LIKE ? OR l.lot_no LIKE ? OR l.article LIKE ? OR p.rack_location LIKE ?)';
+    const t = `%${search}%`; params.push(t, t, t, t);
+  }
+
+  const sortMap = {
+    stored_at: 'p.stored_at',
+    article: 'l.article',
+    piece_code: 'p.piece_code',
+    lot_no: 'l.lot_no',
+    supplier_name: 'l.supplier_name',
+    grade: 'p.grade',
+    sqft: 'p.sqft',
+    rack_location: 'p.rack_location',
+    status: 'p.status',
+    dispatched: 'p.dispatched',
+  };
+  const ord = sortOrder === 'desc' ? 'DESC' : 'ASC';
+  const orderClause = sortMap[sortBy]
+    ? `${sortMap[sortBy]} ${ord}, p.id`
+    : 'DATE(COALESCE(p.stored_at, p.graded_at)) DESC, l.article, p.grade, p.piece_code';
+  const offset = (page - 1) * limit;
+  const baseFrom = `FROM rmw_pieces p JOIN rmw_lots l ON l.id = p.lot_id WHERE ${where}`;
+
+  const [rows] = await pool.query(
+    `SELECT p.id, p.stored_at, l.article, p.piece_code, l.lot_no, l.supplier_name, l.receipt_date,
+            p.grade, p.sqft, p.rack_location, p.status, p.dispatched
+     ${baseFrom}
+     ORDER BY ${orderClause}
+     LIMIT ? OFFSET ?`,
+    [...params, Number(limit), Number(offset)]
+  );
+  const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total ${baseFrom}`, params);
+  const [[totals]] = await pool.query(
+    `SELECT COUNT(*) AS total_pieces,
+            COALESCE(SUM(p.sqft), 0) AS total_sqft,
+            COALESCE(SUM(p.grade = 'A'), 0) AS a_count,
+            COALESCE(SUM(p.grade = 'B'), 0) AS b_count,
+            COALESCE(SUM(p.grade = 'C'), 0) AS c_count
+     ${baseFrom}`, params
+  );
+  for (const k of Object.keys(totals)) totals[k] = Number(totals[k]) || 0;
+  return { rows, total, totals };
+}
+
+export async function putawayRacks() {
+  try {
+    const [r] = await pool.query('SELECT DISTINCT rack_location FROM rmw_pieces WHERE rack_location IS NOT NULL ORDER BY rack_location');
+    return r.map((x) => x.rack_location);
+  } catch (err) {
+    if (err.code === 'ER_NO_SUCH_TABLE') return [];
+    throw err;
+  }
+}
+
+// ─── Dispatch / Pick List Report (RM warehouse) ──────────────────────────────
+// One row per leather allocated to a pick list. Date range filters on the
+// pick list date. status: 'Open' | 'Dispatched' (pick list status).
+export async function dispatchReport({ from_date, to_date, status, party, article, grade, pick_no, search, page = 1, limit = 10, sortBy, sortOrder }) {
+  const params = [];
+  let where = '1=1';
+  if (pick_no) { where += ' AND pl.pick_no = ?'; params.push(pick_no); }
+  if (from_date) { where += ' AND DATE(pl.created_at) >= ?'; params.push(from_date); }
+  if (to_date) { where += ' AND DATE(pl.created_at) <= ?'; params.push(to_date); }
+  if (status === 'Open' || status === 'Dispatched') { where += ' AND pl.status = ?'; params.push(status); }
+  if (party) { where += ' AND pl.customer_name = ?'; params.push(party); }
+  if (article) { where += ' AND l.article = ?'; params.push(article); }
+  if (grade) { where += ' AND p.grade = ?'; params.push(grade); }
+  if (search) {
+    where += ' AND (pl.pick_no LIKE ? OR pl.dispatch_ref LIKE ? OR pl.customer_name LIKE ? OR p.piece_code LIKE ? OR l.article LIKE ?)';
+    const t = `%${search}%`; params.push(t, t, t, t, t);
+  }
+
+  const sortMap = {
+    pick_date: 'pl.created_at',
+    pick_no: 'pl.pick_no',
+    dispatch_ref: 'pl.dispatch_ref',
+    customer_name: 'pl.customer_name',
+    article: 'l.article',
+    piece_code: 'p.piece_code',
+    grade: 'p.grade',
+    sqft: 'p.sqft',
+    rack_location: 'p.rack_location',
+    picked: 'p.picked',
+    status: 'pl.status',
+    dispatched_at: 'pl.dispatched_at',
+  };
+  const ord = sortOrder === 'desc' ? 'DESC' : 'ASC';
+  const orderClause = sortMap[sortBy] ? `${sortMap[sortBy]} ${ord}, p.id` : 'pl.created_at DESC, pl.id DESC, p.rack_location, p.piece_code';
+  const offset = (page - 1) * limit;
+  const baseFrom = `FROM rmw_pieces p
+     JOIN rmw_pick_lists pl ON pl.id = p.pick_list_id
+     JOIN rmw_lots l ON l.id = p.lot_id
+     WHERE ${where}`;
+
+  const [rows] = await pool.query(
+    `SELECT p.id, pl.created_at AS pick_date, pl.pick_no, pl.dispatch_ref, pl.customer_name, pl.party_type,
+            l.article, l.lot_no, p.piece_code, p.grade, p.sqft, p.rack_location, p.picked,
+            pl.status, pl.dispatched_at
+     ${baseFrom}
+     ORDER BY ${orderClause}
+     LIMIT ? OFFSET ?`,
+    [...params, Number(limit), Number(offset)]
+  );
+  const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total ${baseFrom}`, params);
+  const [[totals]] = await pool.query(
+    `SELECT COUNT(*) AS total_pieces,
+            COALESCE(SUM(p.picked = 1), 0) AS picked_count,
+            COUNT(DISTINCT pl.id) AS pick_lists,
+            COALESCE(SUM(p.sqft), 0) AS total_sqft
+     ${baseFrom}`, params
+  );
+  for (const k of Object.keys(totals)) totals[k] = Number(totals[k]) || 0;
+  return { rows: rows.map((r) => ({ ...r, picked: r.picked ? 'Yes' : 'No' })), total, totals };
+}
+
+export async function dispatchParties() {
+  try {
+    const [r] = await pool.query('SELECT DISTINCT customer_name FROM rmw_pick_lists ORDER BY customer_name');
+    return r.map((x) => x.customer_name);
+  } catch (err) {
+    if (err.code === 'ER_NO_SUCH_TABLE') return [];
+    throw err;
+  }
 }
