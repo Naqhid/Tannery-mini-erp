@@ -24,6 +24,8 @@ import DonutChart from '../components/charts/DonutChart';
 
 interface KpiCounts {
   salesOrdersNotShipped: number;
+  salesOrdersNotShippedUom?: string;
+  openOrdersUom?: string;
   openOrders: number;
   customersTotal: number;
   productsTotal: number;
@@ -46,7 +48,7 @@ interface QuickSummary {
 const fmtMoney = (n: number) => '₹' + new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(Math.round(Number(n) || 0));
 const fmtQty = (n: number) => new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(Math.round(Number(n) || 0));
 
-interface RecentOrder { id: number; order_no: string; customer_name: string; product: string; total_quantity: number; status: string; order_date: string; }
+interface RecentOrder { id: number; order_no: string; customer_name: string; product: string; total_quantity: number; uom?: string; status: string; order_date: string; }
 interface LowStockItem { id: number; item: string; qty: string; threshold: string; status: string; percent: number; }
 interface ProductionPlanRow { id: number; plan_no: string; article: string; color: string; plan_date: string; planned_qty: number; uom: string; customer_name: string; sales_order_no: string; status: string; }
 interface WipStage { stage: string; wip_qty: number; planned_qty: number; order_count: number; }
@@ -114,8 +116,8 @@ export default function Dashboard() {
   }, []);
 
   const kpiCards = [
-    { label: 'Sales Orders', sub: 'Not shipped', value: kpiCounts.salesOrdersNotShipped, icon: <ClipboardList size={20} />, tint: 'bg-indigo-50 text-indigo-600', to: '/sales-orders' },
-    { label: 'Open Orders', sub: 'In process', value: kpiCounts.openOrders, icon: <Clock size={20} />, tint: 'bg-sky-50 text-sky-600', to: '/production-plan' },
+    { label: 'Sales Orders', sub: 'Not shipped', value: kpiCounts.salesOrdersNotShipped, uom: kpiCounts.salesOrdersNotShippedUom, icon: <ClipboardList size={20} />, tint: 'bg-indigo-50 text-indigo-600', to: '/sales-orders' },
+    { label: 'Open Orders', sub: 'In process', value: kpiCounts.openOrders, uom: kpiCounts.openOrdersUom, icon: <Clock size={20} />, tint: 'bg-sky-50 text-sky-600', to: '/production-plan' },
     { label: 'Customers', sub: 'Active', value: kpiCounts.customersTotal, icon: <Users size={20} />, tint: 'bg-teal-50 text-teal-600', to: '/customer-master' },
     { label: 'Total Products', sub: 'Active', value: kpiCounts.productsTotal, icon: <Boxes size={20} />, tint: 'bg-emerald-50 text-emerald-600', to: '/product-master' },
     { label: 'Materials', sub: 'Active', value: kpiCounts.materialsActive, icon: <Package size={20} />, tint: 'bg-amber-50 text-amber-600', to: '/chemical-master' },
@@ -135,7 +137,7 @@ export default function Dashboard() {
             <span className={`p-2.5 rounded-xl ${k.tint} group-hover:scale-110 transition-transform`}>{k.icon}</span>
             <span className="min-w-0">
               <span className="block text-[11px] text-gray-500 font-medium truncate">{k.label}</span>
-              <span className="block text-xl font-bold text-gray-900 leading-tight">{new Intl.NumberFormat('en-IN').format(k.value)}</span>
+              <span className="block text-xl font-bold text-gray-900 leading-tight">{new Intl.NumberFormat('en-IN').format(k.value)}{'uom' in k && k.uom ? <span className="ml-1 text-[11px] font-medium text-gray-500">{k.uom}</span> : null}</span>
               <span className="block text-[10px] text-gray-400">{k.sub}</span>
             </span>
           </button>
@@ -207,7 +209,7 @@ export default function Dashboard() {
                   <tr key={o.id} onClick={() => navigate(`/sales-orders/${o.id}`)} className="hover:bg-gray-50/80 transition-colors cursor-pointer">
                     <td className="py-2.5 px-2 font-semibold text-gray-900 text-xs">{o.order_no}</td>
                     <td className="py-2.5 px-2 text-gray-600 text-xs truncate max-w-[120px]">{o.customer_name || '—'}</td>
-                    <td className="py-2.5 px-2 text-gray-700 font-medium text-xs text-right tabular-nums">{o.total_quantity}</td>
+                    <td className="py-2.5 px-2 text-gray-700 font-medium text-xs text-right tabular-nums">{o.total_quantity}{o.uom ? ' ' + o.uom : ''}</td>
                     <td className="py-2.5 px-2">{statusBadge(o.status)}</td>
                   </tr>
                 ))}

@@ -3,7 +3,7 @@ import api from '../../../lib/api';
 import ReportShell from '../../../components/reports/ReportShell';
 import FilterSelect from '../../../components/reports/FilterSelect';
 import { Column } from '../../../components/reports/ReportTable';
-import { fmtNum, fmtQty } from '../../../lib/reportFormat';
+import { fmtNum, fmtQty, fmtDate } from '../../../lib/reportFormat';
 
 interface Row extends Record<string, unknown> {
   id: number; material_code: string; material_name: string; group_name: string;
@@ -43,20 +43,38 @@ export default function WarehouseClosingStockReport({ embedded }: { embedded?: b
     { key: 'stock_value', header: 'Stock Value', align: 'right', render: r => <span className="font-semibold">{fmtNum(r.stock_value)}</span> },
   ];
 
+  // Finished Goods: articles and quantities come from Daily Production.
+  const isFg = whType === 'Finished Goods';
+  const fgColumns: Column<Row>[] = [
+    { key: 'production_date', header: 'Date', render: r => fmtDate(r.production_date as string) },
+    { key: 'transaction_no', header: 'Txn No', render: r => <span className="font-mono text-blue-700">{r.transaction_no as string}</span> },
+    { key: 'plan_no', header: 'Plan No' },
+    { key: 'process_stage', header: 'Stage' },
+    { key: 'article', header: 'Article' },
+    { key: 'color', header: 'Color' },
+    { key: 'uom', header: 'UOM' },
+    { key: 'input_qty', header: 'Input', align: 'right', render: r => fmtQty(r.input_qty as number) },
+    { key: 'output_qty', header: 'Output', align: 'right', render: r => <span className="font-semibold">{fmtQty(r.output_qty as number)}</span> },
+    { key: 'rejection_qty', header: 'Rejection', align: 'right', render: r => <span className="text-red-600">{fmtQty(r.rejection_qty as number)}</span> },
+    { key: 'wip_qty', header: 'WIP', align: 'right', render: r => fmtQty(r.wip_qty as number) },
+  ];
+
   return (
     <ReportShell<Row>
+      key={isFg ? 'fg' : 'rm'}
       title="Closing Stock Report"
-      subtitle="Closing stock with A / B / C grade quantities from inspection and the balance still to be graded."
-      endpoint="/reports/inventory/warehouse-closing-stock"
-      columns={columns}
-      showDate={false}
+      subtitle={isFg ? 'Finished goods articles and quantities from daily production.' : 'Closing stock with A / B / C grade quantities from inspection and the balance still to be graded.'}
+      endpoint={isFg ? '/reports/production/daily-output' : '/reports/inventory/warehouse-closing-stock'}
+      columns={isFg ? fgColumns : columns}
+      showDate={isFg}
       embedded={embedded}
-      exportFileName="Warehouse_Closing_Stock"
-      extraParams={{ warehouse_id: warehouse, warehouse_type: whType, group_id: group, origin, dispatched: dispatched || 'all' }}
+      exportFileName={isFg ? 'Warehouse_Closing_Stock_FG' : 'Warehouse_Closing_Stock'}
+      extraParams={isFg ? {} : { warehouse_id: warehouse, warehouse_type: whType, group_id: group, origin, dispatched: dispatched || 'all' }}
       filterControls={
         <>
           <FilterSelect label="Warehouse Type" value={whType} onChange={setWhType} minWidth={170}
             options={[{ value: 'Raw Material', label: 'Raw Material' }, { value: 'Finished Goods', label: 'FG' }]} />
+          {!isFg && <>
           <FilterSelect label="Warehouse" value={warehouse} onChange={setWarehouse} options={opts.warehouses.map(w => ({ value: String(w.id), label: w.name }))} />
           <FilterSelect label="Dispatched" value={dispatched} onChange={setDispatched} minWidth={170}
             options={[{ value: '0', label: '0 - Not dispatched' }, { value: '1', label: '1 - Dispatched' }]} />
@@ -71,9 +89,10 @@ export default function WarehouseClosingStockReport({ embedded }: { embedded?: b
               { value: 'import', label: 'Import' }
             ]}
           />
+          </>}
         </>
       }
-      footer={(_rows, totals) => totals && (
+      footer={isFg ? undefined : (_rows, totals) => totals && (
         <tr>
           <td className="px-4 py-3 text-sm" colSpan={13}>Total Stock Value</td>
           <td className="px-4 py-3 text-sm text-right">{fmtNum(totals.total_value)}</td>

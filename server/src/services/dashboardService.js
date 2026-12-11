@@ -10,7 +10,8 @@ async function getRecentOrders() {
     `SELECT so.id, so.order_no, so.order_date, so.status,
        c.name AS customer_name,
        COALESCE((SELECT SUM(soi.quantity) FROM sales_order_items soi WHERE soi.sales_order_id = so.id), 0) AS total_quantity,
-       (SELECT soi.item_description FROM sales_order_items soi WHERE soi.sales_order_id = so.id ORDER BY soi.id LIMIT 1) AS product
+       (SELECT soi.item_description FROM sales_order_items soi WHERE soi.sales_order_id = so.id ORDER BY soi.id LIMIT 1) AS product,
+       (SELECT GROUP_CONCAT(DISTINCT NULLIF(soi.uom, '') SEPARATOR ', ') FROM sales_order_items soi WHERE soi.sales_order_id = so.id) AS uom
      FROM sales_orders so
      LEFT JOIN customers c ON so.customer_id = c.id
      ORDER BY so.order_date DESC, so.id DESC
@@ -163,11 +164,18 @@ async function getKpiCounts() {
           FROM sales_orders so
           JOIN sales_order_items soi ON soi.sales_order_id = so.id
          WHERE so.status NOT IN ('Shipped', 'Delivered', 'Cancelled')) AS sales_orders_not_shipped,
+       (SELECT GROUP_CONCAT(DISTINCT NULLIF(soi.uom, '') SEPARATOR ', ')
+          FROM sales_orders so
+          JOIN sales_order_items soi ON soi.sales_order_id = so.id
+         WHERE so.status NOT IN ('Shipped', 'Delivered', 'Cancelled')) AS sales_orders_not_shipped_uom,
        -- "Open orders in process" — total planned quantity (not the number of
        -- plans) across production plans that are still open.
        (SELECT COALESCE(SUM(COALESCE(planned_qty, order_qty, 0)), 0) FROM production_plans
          WHERE deleted_at IS NULL
            AND COALESCE(status, '') NOT IN ('Completed', 'Cancelled', 'Canceled')) AS open_orders,
+       (SELECT GROUP_CONCAT(DISTINCT NULLIF(uom, '') SEPARATOR ', ') FROM production_plans
+         WHERE deleted_at IS NULL
+           AND COALESCE(status, '') NOT IN ('Completed', 'Cancelled', 'Canceled')) AS open_orders_uom,
        (SELECT COUNT(*) FROM customers WHERE status = 'Active') AS customers_total,
        (SELECT COUNT(*) FROM products WHERE status = 'Active') AS products_total,
        (SELECT COUNT(*) FROM materials WHERE status = 'Active') AS materials_active,
@@ -176,6 +184,8 @@ async function getKpiCounts() {
   return {
     salesOrdersNotShipped: Number(row.sales_orders_not_shipped) || 0,
     openOrders: Number(row.open_orders) || 0,
+    salesOrdersNotShippedUom: row.sales_orders_not_shipped_uom || '',
+    openOrdersUom: row.open_orders_uom || '',
     customersTotal: Number(row.customers_total) || 0,
     productsTotal: Number(row.products_total) || 0,
     materialsActive: Number(row.materials_active) || 0,

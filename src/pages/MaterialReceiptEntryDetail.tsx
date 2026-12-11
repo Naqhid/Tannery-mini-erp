@@ -103,13 +103,9 @@ export default function MaterialReceiptEntryDetail() {
   const [items, setItems] = useState<Item[]>([{ ...emptyItem, _key: genKey() }]);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   // Measurement entries are internal FG transfers: no supplier-document fields, FG warehouse, Transfer type.
-  const [measurement, setMeasurement] = useState(false);
+  const [measurement] = useState(false);
   const fgWarehouse = warehouses.find((w) => w.warehouse_type === 'Finished Goods');
-  const toggleMeasurement = (on: boolean) => {
-    setMeasurement(on);
-    if (!on) return;
-    setReceipt((p) => ({ ...p, challan_no: '', challan_date: '', purchase_order_no: '', po_date: '', receipt_type: 'Transfer', warehouse_id: fgWarehouse ? String(fgWarehouse.id) : p.warehouse_id }));
-  };
+
   useEffect(() => {
     if (measurement && fgWarehouse) setReceipt((p) => (p.warehouse_id === String(fgWarehouse.id) ? p : { ...p, warehouse_id: String(fgWarehouse.id) }));
   }, [measurement, fgWarehouse]);
@@ -615,7 +611,6 @@ export default function MaterialReceiptEntryDetail() {
           </div>
           <Input label="Receipt Date" type="date" required value={receipt.receipt_date} onChange={(e) => update('receipt_date', e.target.value)} />
           <Select label="Supplier" required options={[{ value: '', label: 'Select supplier' }, ...suppliers.map((s) => ({ value: String(s.id), label: `${s.name}` }))]} value={receipt.supplier_id} onChange={(e) => update('supplier_id', e.target.value)} addNewPath="/supplier-master/new" addNewLabel="Add Supplier" />
-          <Select label="Entry Mode" options={[{ value: 'standard', label: 'Standard' }, { value: 'measurement', label: 'Measurement' }]} value={measurement ? 'measurement' : 'standard'} onChange={(e) => toggleMeasurement(e.target.value === 'measurement')} />
           <Input label="Challan / Invoice No." disabled={measurement} value={receipt.challan_no} onChange={(e) => update('challan_no', e.target.value)} placeholder="INV-4587" />
           <Input label="Challan / Invoice Date" type="date" disabled={measurement} value={receipt.challan_date} onChange={(e) => update('challan_date', e.target.value)} />
           {/* Row 2 */}

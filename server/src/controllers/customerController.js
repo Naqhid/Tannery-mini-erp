@@ -21,6 +21,7 @@ export async function getOne(req, res, next) {
 export async function create(req, res, next) {
   try {
     if (!req.body.name) return res.status(400).json({ error: 'Customer name is required' });
+    if (!String(req.body.gstin || '').trim()) return res.status(400).json({ error: 'GSTIN is required' });
     const createdBy = req.user?.id || null;
     const result = await model.create(req.body, createdBy);
     res.status(201).json({ data: { id: result.id, code: result.code }, message: 'Customer created successfully!' });
@@ -30,6 +31,7 @@ export async function create(req, res, next) {
 export async function update(req, res, next) {
   try {
     if (!req.body.name) return res.status(400).json({ error: 'Customer name is required' });
+    if (!String(req.body.gstin || '').trim()) return res.status(400).json({ error: 'GSTIN is required' });
     const updatedBy = req.user?.id || null;
     const ok = await model.update(req.params.id, req.body, updatedBy);
     if (!ok) return res.status(404).json({ error: 'Customer not found' });

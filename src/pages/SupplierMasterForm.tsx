@@ -77,14 +77,13 @@ export default function SupplierMasterForm() {
   const validate = (): boolean => {
     const errs: Record<string, string> = {};
     if (!form.name.trim()) errs.name = 'Supplier name is required';
-    if (!form.contact_person.trim()) errs.contact_person = 'Contact person is required';
     if (form.phone) {
       const phoneErr = validatePhone(form.phone);
       if (phoneErr) errs.phone = phoneErr;
     }
     const emailErr = validateEmail(form.email);
     if (emailErr) errs.email = emailErr;
-    const gstinErr = validateGSTIN(form.gstin);
+    const gstinErr = !form.gstin.trim() ? 'GSTIN is required' : validateGSTIN(form.gstin);
     if (gstinErr) errs.gstin = gstinErr;
     const panErr = validatePAN(form.pan);
     if (panErr) errs.pan = panErr;
@@ -139,7 +138,7 @@ export default function SupplierMasterForm() {
         <h2 className="text-sm font-bold text-orange-700 uppercase tracking-wide mb-4">1. Basic Information</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <Input label="Supplier Name" required value={form.name} onChange={(e) => update('name', e.target.value)} error={errors.name} placeholder="Enter supplier name" />
-          <Input label="Contact Person" required value={form.contact_person} onChange={(e) => update('contact_person', e.target.value)} error={errors.contact_person} placeholder="Enter contact person" />
+          <Input label="Contact Person" value={form.contact_person} onChange={(e) => update('contact_person', e.target.value)} error={errors.contact_person} placeholder="Enter contact person" />
           <Input label="Phone" value={form.phone} onChange={(e) => update('phone', e.target.value)} error={errors.phone} placeholder="+91 9876543210" />
           <Input label="Alt. Phone" value={form.alt_phone} onChange={(e) => update('alt_phone', e.target.value)} placeholder="Alternate phone" />
           <Input label="Email" value={form.email} onChange={(e) => update('email', e.target.value)} error={errors.email} placeholder="email@example.com" />
@@ -184,7 +183,7 @@ export default function SupplierMasterForm() {
       <div className="bg-white rounded-2xl border border-gray-200 shadow-lg p-6">
         <h2 className="text-sm font-bold text-orange-700 uppercase tracking-wide mb-4">3. Financial Details</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          <Input label="GSTIN" value={form.gstin} onChange={(e) => update('gstin', e.target.value)} error={errors.gstin} placeholder="e.g. 27AAPFU0939F1ZV" />
+          <Input label="GSTIN" required value={form.gstin} onChange={(e) => update('gstin', e.target.value)} error={errors.gstin} placeholder="e.g. 27AAPFU0939F1ZV" />
           <Input label="PAN" value={form.pan} onChange={(e) => update('pan', e.target.value)} error={errors.pan} placeholder="e.g. ABCDE1234F" />
           <Input label="Payment Terms" value={form.payment_terms} onChange={(e) => update('payment_terms', e.target.value)} placeholder="e.g. 30 days" />
           <Input label="Bank Name" value={form.bank_name} onChange={(e) => update('bank_name', e.target.value)} placeholder="Enter bank name" />
