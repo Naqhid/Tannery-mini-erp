@@ -267,7 +267,7 @@ export default function MaterialIssueToBatchDetail() {
         return {
           ...it,
           available_qty: r.available_qty,
-          unit_cost: it.unit_cost || r.avg_rate.toFixed(2),
+          unit_cost: it.unit_cost,
           stock_error,
         };
       }));
@@ -446,8 +446,7 @@ export default function MaterialIssueToBatchDetail() {
       const info = await api<{ data: { available_qty: number; avg_rate: number } }>(`/material-issues/item-info/${materialId}?warehouse_id=${issue.warehouse_id}&date=${issue.issue_date}`);
       setItems((prev) => prev.map((it) => it._key !== key ? it : ({
         ...it,
-        unit_cost: (info.data.avg_rate || 0).toFixed(2),
-        amount: Number(((parseFloat(it.issue_qty) || 0) * (info.data.avg_rate || 0)).toFixed(2)),
+        // Unit cost is entered by the user, never auto-filled.
         available_qty: info.data.available_qty || 0,
         stock_error: '',
       })));
