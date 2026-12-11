@@ -173,6 +173,8 @@ export default function Sidebar({ mobileOpen, setMobileOpen, collapsed, setColla
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const navRef = useRef<HTMLElement>(null);
+  // Group the user clicked in. When set, the route-change effect must not expand other groups or scroll the menu.
+  const clickedGroupRef = useRef<string | null>(null);
 
   // Determine which parent groups should be expanded based on current path
   const getInitialExpanded = (): Record<string, boolean> => {
@@ -192,6 +194,13 @@ export default function Sidebar({ mobileOpen, setMobileOpen, collapsed, setColla
 
   // On route change, auto-expand the parent and scroll active item into view
   useEffect(() => {
+    const clickedGroup = clickedGroupRef.current;
+    clickedGroupRef.current = null;
+    if (clickedGroup) {
+      setExpanded((prev) => ({ ...prev, [clickedGroup]: true }));
+      return;
+    }
+
     // Auto-expand parent of active child
     menuItems.forEach((item) => {
       if (item.children) {
@@ -368,6 +377,7 @@ export default function Sidebar({ mobileOpen, setMobileOpen, collapsed, setColla
                           key={child.label}
                           data-active={isActive(child.path) ? 'true' : undefined}
                           onClick={() => {
+                            clickedGroupRef.current = item.label;
                             navigate(child.path);
                             setMobileOpen(false);
                           }}

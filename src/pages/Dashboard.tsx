@@ -137,7 +137,7 @@ export default function Dashboard() {
             <span className={`p-2.5 rounded-xl ${k.tint} group-hover:scale-110 transition-transform`}>{k.icon}</span>
             <span className="min-w-0">
               <span className="block text-[11px] text-gray-500 font-medium truncate">{k.label}</span>
-              <span className="block text-xl font-bold text-gray-900 leading-tight">{new Intl.NumberFormat('en-IN').format(k.value)}{'uom' in k && k.uom ? <span className="ml-1 text-[11px] font-medium text-gray-500">{k.uom}</span> : null}</span>
+              <span className="flex items-baseline gap-1 whitespace-nowrap min-w-0"><span className="text-xl font-bold text-gray-900 leading-tight">{new Intl.NumberFormat('en-IN').format(k.value)}</span>{'uom' in k && k.uom ? <span title={k.uom} className="text-[11px] font-medium text-gray-500 truncate">{k.uom}</span> : null}</span>
               <span className="block text-[10px] text-gray-400">{k.sub}</span>
             </span>
           </button>
