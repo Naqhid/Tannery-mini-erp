@@ -101,8 +101,10 @@ export async function create(data, items = [], createdBy = null) {
         if (requested > info.available_qty + 0.000001) {
           throw new Error(`Insufficient stock. Available stock: ${info.available_qty}. Current balance: ${info.available_qty}. Requested issue quantity: ${requested}`);
         }
-        item.unit_cost = info.avg_rate;
-        item.amount = Number((requested * info.avg_rate).toFixed(2));
+        // Unit cost is user-entered and must never be overwritten; only fall back to the average rate when none was supplied.
+        const hasCost = item.unit_cost !== undefined && item.unit_cost !== null && item.unit_cost !== '';
+        item.unit_cost = hasCost ? parseFloat(item.unit_cost) || 0 : info.avg_rate;
+        item.amount = Number((requested * item.unit_cost).toFixed(2));
       }
     } else {
       // Even for Draft saves, never persist an issue whose quantity exceeds
@@ -246,8 +248,10 @@ export async function update(id, data, items = [], updatedBy = null) {
         if (requested > info.available_qty + 0.000001) {
           throw new Error(`Insufficient stock. Available stock: ${info.available_qty}. Current balance: ${info.available_qty}. Requested issue quantity: ${requested}`);
         }
-        item.unit_cost = info.avg_rate;
-        item.amount = Number((requested * info.avg_rate).toFixed(2));
+        // Unit cost is user-entered and must never be overwritten; only fall back to the average rate when none was supplied.
+        const hasCost = item.unit_cost !== undefined && item.unit_cost !== null && item.unit_cost !== '';
+        item.unit_cost = hasCost ? parseFloat(item.unit_cost) || 0 : info.avg_rate;
+        item.amount = Number((requested * item.unit_cost).toFixed(2));
       }
     } else if (!wasPosted) {
       // Pure Draft update (record was never Posted): reject if any line exceeds
