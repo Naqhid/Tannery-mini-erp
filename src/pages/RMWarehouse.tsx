@@ -131,7 +131,56 @@ function NextBar({ step, canNext, nextHint, onNext }: { step: Step; canNext: boo
 }
 
 // ---------------- Step 1 ----------------
+// FG QR labels come from Daily Production (latest transaction per plan), 48x20 mm like raw material labels.
+function FgQr() {
+  const [rows, setRows] = useState<FgRow[]>([]);
+  const [sel, setSel] = useState<Set<number>>(new Set());
+  useEffect(() => {
+    api<{ data: FgRow[] }>('/reports/production/daily-output?limit=500').then((r) => {
+      const latest = new Map<string, FgRow>();
+      [...(r.data || [])].sort((a, b) => (String(b.production_date).localeCompare(String(a.production_date))) || (b.id - a.id)).forEach((x) => { if (!latest.has(x.plan_no)) latest.set(x.plan_no, x); });
+      setRows([...latest.values()]);
+    }).catch((e) => toast.error(errMsg(e)));
+  }, []);
+  const toggle = (id: number) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const print = async () => {
+    const list = rows.filter((x) => sel.has(x.id));
+    if (!list.length) return toast.info('Select at least one row');
+    const imgs = await Promise.all(list.map((x) => QRCode.toDataURL(`${x.plan_no}|${x.transaction_no}`, { margin: 1, width: 240 })));
+    const w = window.open('', '_blank');
+    if (!w) return toast.error('Allow pop-ups to print labels');
+    const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] as string));
+    const css = '@page{size:48mm 20mm;margin:0}*{box-sizing:border-box}body{margin:0;font-family:Arial}.l{width:48mm;height:20mm;padding:1mm;display:flex;flex-direction:row;align-items:center;gap:1.5mm;overflow:hidden;page-break-after:always;page-break-inside:avoid}.l img{width:17mm;height:17mm;flex:none}.r{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:0.5mm}.t{font:bold 6.5px/7.5px Arial;max-height:15px;overflow:hidden}.c{font:6.5px/7.5px monospace;word-break:break-all}';
+    w.document.write(`<html><head><title>FG QR labels</title><style>${css}</style></head><body><div>${list.map((x, i) => `<div class="l"><img src="${imgs[i]}"/><div class="r"><div class="t">${esc([x.article, x.color].filter(Boolean).join(' / '))}</div><div class="c">${esc(x.plan_no)}<br/>${esc(x.transaction_no)}<br/>${esc(fmtDate(x.production_date))} · ${esc(x.output_qty)} ${esc(x.uom)}</div></div></div>`).join('')}</div><script>window.onload=function(){window.print()}<\/script></body></html>`);
+    w.document.close();
+  };
+  return (
+    <>
+      <h2 className="text-base font-semibold text-slate-800 mb-3">1. Generate QR codes for finished goods (from daily production)</h2>
+      <div className="flex gap-2 mb-3">
+        <button className={ghostBtn} onClick={() => setSel(sel.size === rows.length ? new Set() : new Set(rows.map((x) => x.id)))}>{sel.size === rows.length && rows.length > 0 ? 'Clear selection' : 'Select all'}</button>
+        <button className={primaryBtn} disabled={sel.size === 0} onClick={print}><Printer size={16} /> Print QR labels ({sel.size})</button>
+      </div>
+      <div className="overflow-auto max-h-96 border border-slate-200 rounded-lg">
+        <table className="w-full min-w-[800px]"><thead><tr><th className={th}></th><th className={th}>Plan No</th><th className={th}>Article</th><th className={th}>Color</th><th className={th}>Stage</th><th className={th}>Date</th><th className={th}>Txn No</th><th className={th}>Output Qty</th><th className={th}>UOM</th></tr></thead>
+          <tbody>{rows.map((x) => (<tr key={x.id}><td className={td}><input type="checkbox" checked={sel.has(x.id)} onChange={() => toggle(x.id)} /></td><td className={`${td} font-mono`}>{x.plan_no}</td><td className={td}>{x.article}</td><td className={td}>{x.color}</td><td className={td}>{x.process_stage}</td><td className={td}>{fmtDate(x.production_date)}</td><td className={td}>{x.transaction_no}</td><td className={td}>{x.output_qty}</td><td className={td}>{x.uom}</td></tr>))}{rows.length === 0 && <tr><td className={td} colSpan={9}>No daily production output found.</td></tr>}</tbody></table>
+      </div>
+    </>
+  );
+}
+
 function StepQr({ reload, stats }: { reload: () => void; stats: Stats | null }) {
+  const [invertType, setInvertType] = useState<'raw_material' | 'fg'>('raw_material');
+  return (
+    <>
+      <div className="mb-3 max-w-xs"><label className={labelCls}>Invert type</label>
+        <select className={inputCls} value={invertType} onChange={(e) => setInvertType(e.target.value as 'raw_material' | 'fg')}><option value="raw_material">Raw material</option><option value="fg">FG</option></select></div>
+      {invertType === 'fg' ? <FgQr /> : <RawQr reload={reload} stats={stats} />}
+    </>
+  );
+}
+
+function RawQr({ reload, stats }: { reload: () => void; stats: Stats | null }) {
   const navigate = useNavigate();
   const [lots, setLots] = useState<Lot[]>([]);
   const [lotId, setLotId] = useState<number | ''>('');

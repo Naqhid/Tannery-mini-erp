@@ -21,6 +21,7 @@ export async function getOne(req, res, next) {
 export async function create(req, res, next) {
   try {
     if (!req.body.name) return res.status(400).json({ error: 'Supplier name is required' });
+    if (!String(req.body.gstin || '').trim()) return res.status(400).json({ error: 'GSTIN is required' });
     const result = await model.create(req.body);
     res.status(201).json({ data: { id: result.id, code: result.code }, message: 'Supplier created successfully!' });
   } catch (err) { next(err); }
@@ -29,6 +30,7 @@ export async function create(req, res, next) {
 export async function update(req, res, next) {
   try {
     if (!req.body.name) return res.status(400).json({ error: 'Supplier name is required' });
+    if (!String(req.body.gstin || '').trim()) return res.status(400).json({ error: 'GSTIN is required' });
     const ok = await model.update(req.params.id, req.body);
     if (!ok) return res.status(404).json({ error: 'Supplier not found' });
     res.json({ data: { id: req.params.id }, message: 'Supplier updated successfully!' });
