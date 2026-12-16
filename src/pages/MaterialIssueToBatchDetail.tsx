@@ -454,6 +454,19 @@ export default function MaterialIssueToBatchDetail() {
     finally { focusGridField(key, 'issue_qty'); }
   };
 
+  // Insufficient stock: open a new Material Receipt prefilled with this warehouse and the short items.
+  const addStockViaReceipt = () => {
+    const short = items.filter((it) => it.material_id && it.stock_error);
+    if (!short.length) return;
+    navigate('/material-receipt/new', {
+      state: {
+        prefill: {
+          warehouse_id: issue.warehouse_id,
+          items: short.map((it) => ({ material_id: it.material_id, qty: Math.max((parseFloat(it.issue_qty) || 0) - (it.available_qty || 0), 0) })),
+        },
+      },
+    });
+  };
   const importPreviousIssue = async () => {
     if (!issue.article) { toast.error('Select or enter an article first'); return; }
     try {
@@ -801,7 +814,7 @@ export default function MaterialIssueToBatchDetail() {
                     <input data-grid-field={`${item._key}-issue_qty`} type="number" value={item.issue_qty} onChange={(e) => updateItem(item._key, 'issue_qty', e.target.value)} onKeyDown={(e) => handleGridKeyDown(e, item._key, 'issue_qty')}
                       className={`w-16 px-2 py-1.5 text-xs border rounded-lg focus:outline-none focus:ring-2 text-right ${item.stock_error ? 'border-red-400 focus:ring-red-500/20 focus:border-red-500 bg-red-50' : 'border-gray-200 focus:ring-blue-500/20 focus:border-blue-500'}`} placeholder="0.00" />
                     {item.stock_error && (
-                      <div className="mt-1 text-[10px] text-red-600 font-medium leading-tight whitespace-pre-line">{item.stock_error}</div>
+                      <div className="mt-1 flex items-start gap-1"><div className="text-[10px] text-red-600 font-medium leading-tight whitespace-pre-line">{item.stock_error}</div><button type="button" onClick={addStockViaReceipt} title="Add stock via Material Receipt" className="shrink-0 p-0.5 rounded bg-emerald-600 text-white hover:bg-emerald-700"><Plus size={12} /></button></div>
                     )}
                   </td>
                   <td className="py-2.5 px-3">

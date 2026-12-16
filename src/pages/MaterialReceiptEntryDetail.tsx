@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { Save, X, ArrowLeft, Plus, Trash2, Truck, RotateCcw, Info, Minus, Send } from 'lucide-react';
 import Input from '../components/ui/Input';
@@ -97,6 +97,7 @@ const NEW_RECEIPT_DRAFT_KEY = 'material-receipt-new-draft-v1';
 export default function MaterialReceiptEntryDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
   const isNew = !id || id === 'new';
 
   const [receipt, setReceipt] = useState<ReceiptData>(emptyReceipt);
@@ -350,6 +351,25 @@ export default function MaterialReceiptEntryDetail() {
       document.querySelector<HTMLElement>(selector)?.closest('tr')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
   };
+
+  // Prefill coming from Material Issue's "insufficient stock" + button: warehouse and the short items.
+  const prefillApplied = useRef(false);
+  useEffect(() => {
+    if (!isNew || !draftReady || prefillApplied.current || materials.length === 0) return;
+    const pf = (location.state as { prefill?: { warehouse_id?: string; items?: { material_id: string; qty: number }[] } } | null)?.prefill;
+    if (!pf?.items?.length) return;
+    prefillApplied.current = true;
+    const rows = pf.items.map((x) => ({ ...emptyItem, _key: genKey(), material_id: String(x.material_id) }));
+    setItems(rows);
+    if (pf.warehouse_id) setReceipt((p) => ({ ...p, warehouse_id: String(pf.warehouse_id) }));
+    rows.forEach((r, i) => {
+      updateItem(r._key, 'material_id', r.material_id);
+      const q = Number(pf.items![i].qty);
+      if (q > 0) updateItem(r._key, 'primary_uom_qty', String(Number(q.toFixed(3))));
+    });
+    navigate(location.pathname, { replace: true, state: null });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isNew, draftReady, materials, location.state]);
 
   const addItem = (focusNewRow = false) => {
     const newItem = { ...emptyItem, _key: genKey() };

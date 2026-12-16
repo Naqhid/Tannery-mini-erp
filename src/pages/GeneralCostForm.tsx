@@ -104,7 +104,15 @@ export default function GeneralCostForm() {
   const [focusedNewLine, setFocusedNewLine] = useState<number | null>(null);
   const isPosted = formData.status === 'Posted';
   // Cost cannot be entered without output quantity.
-  const outputZero = (Number(formData.output_qty) || 0) <= 0;
+  const [costedDates, setCostedDates] = useState<string[]>([]);
+  const [dayOutput, setDayOutput] = useState(0);
+  const outputZero = dayOutput <= 0;
+  const dateTaken = costedDates.includes(formData.production_date);
+
+  const handleDateChange = (value: string) => {
+    if (costedDates.includes(value)) { toast.error('General cost is already done for this date'); return; }
+    setFormData(prev => ({ ...prev, production_date: value }));
+  };
 
   // Fetch cost component options from the Cost Component master.
   const loadCostComponents = useCallback(() => {
@@ -145,10 +153,6 @@ export default function GeneralCostForm() {
   // for the stage (its own planned/output qty), keeping the same order id.
   const handleStageChange = (stageName: string) => {
     const stage = stageList.find(s => s.process_stage === stageName);
-    if (stage?.general_cost_id) {
-      navigate(`/general-cost/${stage.general_cost_id}`);
-      return;
-    }
     const plannedQty = Number(stage?.planned_qty) || 0;
     const outputQty = plannedQty > 0 ? (Number(stage?.output_qty) || 0) : 0;
     setFormData(prev => ({
@@ -261,41 +265,51 @@ export default function GeneralCostForm() {
       .catch(() => {});
   }, [formData.production_plan_id]);
 
-  // When output qty changes, recompute cost/piece for every row.
-  // Amount and total_qty stay the same, only cost_per_piece is recalculated.
+  // Dates already costed for this order + stage (other entries), blocked in the date picker.
   useEffect(() => {
-    setFormData(prev => {
-      if (!prev.items.length) return prev;
-      const divideBy = Number(prev.output_qty) || 0;
-      const items = prev.items.map(i => {
-        const amount = Number(i.amount || 0);
-        const costPerPiece = divideBy > 0 ? Number((amount / divideBy).toFixed(2)) : 0;
-        return { ...i, cost_per_piece: costPerPiece };
-      });
-      const totalAmount = items.reduce((s, i) => s + (Number(i.amount) || 0), 0);
-      const totalCostPerPiece = divideBy > 0 ? Number((totalAmount / divideBy).toFixed(2)) : 0;
-      return { ...prev, items, total_amount: totalAmount, total_cost_per_piece: totalCostPerPiece, cost_after_adjustments: totalCostPerPiece };
+    if (!formData.production_plan_id) return;
+    const q = new URLSearchParams();
+    if (formData.process_stage) q.set('process_stage', formData.process_stage);
+    if (!isNew && id) q.set('exclude_id', String(id));
+    api<{ data: string[] }>(`/general-costs/order/${formData.production_plan_id}/costed-dates?${q}`)
+      .then(res => setCostedDates(res.data || []))
+      .catch(() => setCostedDates([]));
+  }, [formData.production_plan_id, formData.process_stage, id, isNew]);
+
+  // Output produced on the selected date (Daily Production).
+  useEffect(() => {
+    if (!formData.production_plan_id || !formData.production_date) { setDayOutput(0); return; }
+    const q = new URLSearchParams({ date: formData.production_date });
+    if (formData.process_stage) q.set('process_stage', formData.process_stage);
+    api<{ data: { output_qty: number } }>(`/general-costs/order/${formData.production_plan_id}/day-output?${q}`)
+      .then(res => setDayOutput(Number(res.data?.output_qty) || 0))
+      .catch(() => setDayOutput(0));
+  }, [formData.production_plan_id, formData.process_stage, formData.production_date]);
+
+  // Total cost = Cost/UOM x today's output (not editable).
+  const priceItems = (items: CostItem[], qty: number): CostItem[] =>
+    items.map(i => {
+      const rate = Number(i.cost_per_uom) || 0;
+      return { ...i, amount: Number((rate * qty).toFixed(2)), cost_per_piece: qty > 0 ? rate : 0 };
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [formData.output_qty]);
 
   const recalculate = useCallback((items: CostItem[]) => {
-    setFormData(prev => ({
-      ...prev,
-      items: items.map(item => {
-        const outputQty = Number(prev.output_qty) || 0;
-        const amount = Number(item.amount) || 0;
-        return { ...item, amount, cost_per_piece: outputQty > 0 ? Number((amount / outputQty).toFixed(2)) : 0 };
-      }),
-      total_amount: items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0),
-      total_cost_per_piece: Number(prev.output_qty) > 0
-        ? Number((items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0) / Number(prev.output_qty)).toFixed(2))
-        : 0,
-      cost_after_adjustments: Number(prev.output_qty) > 0
-        ? Number((items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0) / Number(prev.output_qty)).toFixed(2))
-        : 0,
-    }));
-  }, []);
+    setFormData(prev => {
+      const priced = isPosted ? items : priceItems(items, dayOutput);
+      const totalAmount = priced.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+      const perUnit = dayOutput > 0 ? Number((totalAmount / dayOutput).toFixed(2)) : 0;
+      return { ...prev, items: priced, total_amount: totalAmount, total_cost_per_piece: perUnit, cost_after_adjustments: perUnit };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dayOutput, isPosted]);
+
+  // Re-price rows whenever today's output or the rates change.
+  useEffect(() => {
+    if (isPosted || !formData.items.length) return;
+    const priced = priceItems(formData.items, dayOutput);
+    if (priced.some((p, k) => p.amount !== formData.items[k].amount || p.cost_per_piece !== formData.items[k].cost_per_piece)) recalculate(formData.items);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dayOutput, formData.items, isPosted]);
 
   const focusGridField = (index: number, field: 'category' | 'amount' | 'remarks') => {
     requestAnimationFrame(() => {
@@ -315,14 +329,6 @@ export default function GeneralCostForm() {
     recalculate(formData.items.filter((_, i) => i !== index));
   };
 
-  // Total cost is entered directly; actual cost per UOM is derived from output.
-  const recomputeRow = (item: CostItem): CostItem => {
-    const amount = Number(item.amount) || 0;
-    const divideBy = Number(formData.output_qty) || 0;
-    const costPerPiece = divideBy > 0 ? Number((amount / divideBy).toFixed(2)) : 0;
-    return { ...item, amount, cost_per_piece: costPerPiece };
-  };
-
   const updateLine = (index: number, field: keyof CostItem, value: string | number) => {
     const items = [...formData.items];
     items[index] = { ...items[index], [field]: value };
@@ -339,12 +345,8 @@ export default function GeneralCostForm() {
       }
     }
 
-    if (field === 'cost_category_id' || field === 'amount') {
-      items[index] = recomputeRow(items[index]);
-    }
-
     recalculate(items);
-    if (field === 'cost_category_id' && value) focusGridField(index, 'amount');
+    if (field === 'cost_category_id' && value) focusGridField(index, 'remarks');
   };
 
   const handleGridKeyDown = (event: React.KeyboardEvent<HTMLInputElement>, index: number, field: 'amount' | 'remarks') => {
@@ -411,6 +413,10 @@ export default function GeneralCostForm() {
       toast.error('Cost cannot be updated without output quantity');
       return;
     }
+    if (dateTaken) {
+      toast.error('General cost is already done for this date');
+      return;
+    }
     if (formData.items.filter(i => i.cost_category_id || i.cost_category).length === 0) {
       toast.error('Add at least one cost component');
       return;
@@ -425,7 +431,8 @@ export default function GeneralCostForm() {
         cost_after_adjustments: formData.cost_after_adjustments,
         order_qty: formData.order_qty,
         planned_qty: formData.planned_qty,
-        production_qty: formData.output_qty || formData.production_qty || 0,
+        production_qty: dayOutput,
+        output_qty: dayOutput,
         remarks: formData.remarks,
         items: formData.items.map(i => ({
           cost_category: i.cost_category,
@@ -531,20 +538,7 @@ export default function GeneralCostForm() {
 
       {/* Header Info Card */}
       <div className="bg-white border border-gray-200 rounded-xl p-4 md:p-5 mb-5 shadow-sm">
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-4 md:gap-x-6 gap-y-3 md:gap-y-4 mb-4 pb-4 border-b border-gray-100">
-          <div>
-            <label className="text-[10px] md:text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Production Date</label>
-            {isPosted ? (
-              <span className="text-xs md:text-sm font-medium text-gray-900">{formatDate(formData.production_date)}</span>
-            ) : (
-              <input
-                type="date"
-                value={formData.production_date}
-                onChange={e => setFormData(prev => ({ ...prev, production_date: e.target.value }))}
-                className="w-full px-2 py-1.5 text-xs md:text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-gray-50 focus:bg-white transition-colors"
-              />
-            )}
-          </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-x-4 md:gap-x-6 gap-y-3 md:gap-y-4 mb-4 pb-4 border-b border-gray-100">
           <div>
             <label className="text-[10px] md:text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Transaction No.</label>
             <p className="text-xs md:text-sm font-bold text-gray-900 bg-gray-50 px-2 py-1.5 rounded-lg border border-gray-100 truncate">{formData.transaction_no || 'Auto'}</p>
@@ -585,15 +579,33 @@ export default function GeneralCostForm() {
                 {stageList.map(s => <option key={s.process_stage} value={s.process_stage}>{s.process_stage}{s.general_cost_id ? ' ✓' : ''}</option>)}
               </select>
             )}
-            {!isPosted && stageList.length > 0 && <p className="text-[10px] text-gray-400 mt-1">Switch stage to cost it separately · ✓ already has an entry</p>}
+            {!isPosted && stageList.length > 0 && <p className="text-[10px] text-gray-400 mt-1">Switch stage to cost it separately · ✓ already costed on some date</p>}
           </div>
           <div>
             <label className="text-[10px] md:text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Planned Qty (Pcs)</label>
             <p className="text-sm md:text-base font-bold text-gray-900 tabular-nums">{new Intl.NumberFormat('en-IN').format(formData.planned_qty || formData.order_qty)}</p>
           </div>
           <div>
-            <label className="text-[10px] md:text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Output Qty</label>
+            <label className="text-[10px] md:text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Current Date</label>
+            {isPosted ? (
+              <span className="text-xs md:text-sm font-medium text-gray-900">{formatDate(formData.production_date)}</span>
+            ) : (
+              <input
+                type="date"
+                value={formData.production_date}
+                onChange={e => handleDateChange(e.target.value)}
+                className={`w-full px-2 py-1.5 text-xs md:text-sm border rounded-lg focus:ring-2 focus:ring-blue-500 bg-gray-50 focus:bg-white transition-colors ${dateTaken ? 'border-red-400' : 'border-gray-200'}`}
+              />
+            )}
+            {!isPosted && dateTaken && <p className="text-[10px] text-red-600 mt-1">Cost already done for this date. Pick another date.</p>}
+          </div>
+          <div>
+            <label className="text-[10px] md:text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Ask on Output</label>
             <p className="text-sm md:text-base font-bold text-gray-900 tabular-nums">{(Number(formData.planned_qty || formData.order_qty) || 0) <= 0 ? '—' : new Intl.NumberFormat('en-IN').format(formData.output_qty || 0)}</p>
+          </div>
+          <div>
+            <label className="text-[10px] md:text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Today's Output</label>
+            <p className="text-sm md:text-base font-bold text-blue-700 tabular-nums">{new Intl.NumberFormat('en-IN').format(dayOutput)}</p>
           </div>
           <div>
             <label className="text-[10px] md:text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Balance Qty</label>
@@ -635,8 +647,7 @@ export default function GeneralCostForm() {
                 <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider min-w-[200px]">Cost Category</th>
                 <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider w-24">UOM</th>
                 <th className="px-4 py-3 text-right text-xs font-bold text-gray-500 uppercase tracking-wider w-32">Total Cost (INR)</th>
-                <th className="px-4 py-3 text-right text-xs font-bold text-gray-500 uppercase tracking-wider w-32">Cost / UOM Actual (INR)</th>
-                <th className="px-4 py-3 text-right text-xs font-bold text-gray-500 uppercase tracking-wider w-32">Cost / UOM Std (INR)</th>
+                <th className="px-4 py-3 text-right text-xs font-bold text-gray-500 uppercase tracking-wider w-32">Cost / UOM</th>
                 <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider min-w-[180px]">Remarks</th>
                 {!isPosted && canWrite && <th className="px-4 py-3 text-center text-xs font-bold text-gray-500 uppercase tracking-wider w-16">Action</th>}
               </tr>
@@ -644,7 +655,7 @@ export default function GeneralCostForm() {
             <tbody className="divide-y divide-gray-100">
               {formData.items.length === 0 ? (
                 <tr>
-                  <td colSpan={isPosted ? 8 : 9} className="px-4 py-12 text-center">
+                  <td colSpan={isPosted ? 7 : 8} className="px-4 py-12 text-center">
                     <div className="text-gray-400">
                       <Plus size={32} className="mx-auto mb-2 opacity-40" />
                       <p className="text-sm font-medium">No cost components added</p>
@@ -684,12 +695,8 @@ export default function GeneralCostForm() {
                       {isPosted ? (
                         <span className="text-sm font-semibold text-gray-900 block text-right tabular-nums">{formatCurrency(item.amount)}</span>
                       ) : (
-                        <input data-grid-field={`general-cost-${idx}-amount`} type="number" step="0.01" value={item.amount || ''} onChange={e => updateLine(idx, 'amount', Number(e.target.value))} onKeyDown={e => handleGridKeyDown(e, idx, 'amount')} placeholder="0.00"
-                          className="w-28 px-2 py-2 text-sm border border-gray-200 rounded-lg text-right focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white tabular-nums" />
+                        <span className="text-sm font-semibold text-gray-900 block text-right tabular-nums">{formatCurrency(item.amount)}</span>
                       )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="text-sm font-semibold text-gray-900 block text-right tabular-nums">{formatCurrency(item.cost_per_piece)}</span>
                     </td>
                     <td className="px-4 py-3">
                       <span className="text-sm font-medium text-gray-700 block text-right tabular-nums">{formatCurrency(item.cost_per_uom)}</span>
@@ -765,22 +772,13 @@ export default function GeneralCostForm() {
                       </div>
                       <div>
                         <label className="text-[10px] font-semibold text-gray-400 uppercase block mb-1">Total Cost (INR)</label>
-                        {isPosted ? (
-                          <p className="text-sm font-semibold text-gray-900 tabular-nums">{formatCurrency(item.amount)}</p>
-                        ) : (
-                          <input type="number" step="0.01" value={item.amount || ''} onChange={e => updateLine(idx, 'amount', Number(e.target.value))} placeholder="0.00"
-                            className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg text-right bg-white tabular-nums" />
-                        )}
+                        <p className="text-sm font-semibold text-gray-900 tabular-nums">{formatCurrency(item.amount)}</p>
                       </div>
                     </div>
 
                     <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <label className="text-[10px] font-semibold text-gray-400 uppercase block mb-1">Cost / UOM Actual (INR)</label>
-                        <p className="text-sm font-semibold text-gray-900 tabular-nums">{formatCurrency(item.cost_per_piece)}</p>
-                      </div>
-                      <div>
-                        <label className="text-[10px] font-semibold text-gray-400 uppercase block mb-1">Cost / UOM Std (INR)</label>
+                        <label className="text-[10px] font-semibold text-gray-400 uppercase block mb-1">Cost / UOM</label>
                         <p className="text-sm font-medium text-gray-700 tabular-nums">{formatCurrency(item.cost_per_uom)}</p>
                       </div>
                     </div>
@@ -811,7 +809,7 @@ export default function GeneralCostForm() {
                 <p className="text-base md:text-xl font-bold text-gray-900 tabular-nums">{formatCurrency(formData.total_amount)}</p>
               </div>
               <div className="bg-white border border-gray-200 rounded-lg p-3">
-                <p className="text-[10px] md:text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Total Cost / UOM Actual (INR)</p>
+                <p className="text-[10px] md:text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1">Total Cost / UOM (INR)</p>
                 <p className="text-base md:text-xl font-bold text-gray-900 tabular-nums">{formatCurrency(formData.total_cost_per_piece)}</p>
               </div>
               <div className="bg-white border border-gray-200 rounded-lg p-3">

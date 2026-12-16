@@ -179,6 +179,19 @@ export async function getStagesForOrder(orderId) {
   return result;
 }
 
+/** Dates (YYYY-MM-DD) that already have a machine cost for this order + stage. */
+export async function getCostedDates(orderId, processStage = null, excludeId = null) {
+  const params = [orderId];
+  let where = 'production_plan_id = ?';
+  if (processStage) { where += " AND COALESCE(process_stage,'') COLLATE utf8mb4_unicode_ci = ? COLLATE utf8mb4_unicode_ci"; params.push(processStage); }
+  if (excludeId) { where += ' AND id <> ?'; params.push(excludeId); }
+  const [rows] = await pool.query(
+    `SELECT DISTINCT DATE_FORMAT(production_date, '%Y-%m-%d') AS d FROM machine_cost_headers WHERE ${where}`,
+    params
+  );
+  return rows.map(r => r.d);
+}
+
 export async function getById(id) {
   const [[header]] = await pool.query(
     `SELECT mch.*,

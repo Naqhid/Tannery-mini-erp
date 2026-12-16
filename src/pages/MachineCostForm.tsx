@@ -47,7 +47,15 @@ export default function MachineCostForm() {
   const [focusedNewLine, setFocusedNewLine] = useState<number | null>(null);
   const isPosted = formData.status === 'Posted';
   // Cost cannot be entered without output quantity.
-  const outputZero = (Number(formData.output_qty) || 0) <= 0;
+  const [costedDates, setCostedDates] = useState<string[]>([]);
+  const [dayOutput, setDayOutput] = useState(0);
+  const outputZero = dayOutput <= 0;
+  const dateTaken = costedDates.includes(formData.production_date);
+
+  const handleDateChange = (value: string) => {
+    if (costedDates.includes(value)) { toast.error('Machine cost is already done for this date'); return; }
+    setFormData(prev => ({ ...prev, production_date: value }));
+  };
 
   // Machine Name options come from the Cost Component master, restricted to the
   // machine groups (Wet End Machines / Finishing Machines).
@@ -90,10 +98,6 @@ export default function MachineCostForm() {
   // for the stage (its own planned/output qty), keeping the same order id.
   const handleStageChange = (stageName: string) => {
     const stage = stageList.find(s => s.process_stage === stageName);
-    if (stage?.machine_cost_id) {
-      navigate(`/machine-cost/${stage.machine_cost_id}`);
-      return;
-    }
     const plannedQty = Number(stage?.planned_qty) || 0;
     const outputQty = plannedQty > 0 ? (Number(stage?.output_qty) || 0) : 0;
     setFormData(prev => ({
@@ -190,39 +194,51 @@ export default function MachineCostForm() {
       .catch(() => {});
   }, [formData.production_plan_id]);
 
-  // When output qty changes, recompute actual cost per UOM for every row.
+  // Dates already costed for this order + stage (other entries), blocked in the date picker.
   useEffect(() => {
-    setFormData(prev => {
-      if (!prev.items.length) return prev;
-      const divideBy = prev.output_qty || 0;
-      const items = prev.items.map(i => {
-        const amount = Number(i.amount) || 0;
-        const costPerPiece = divideBy > 0 ? Number((amount / divideBy).toFixed(2)) : 0;
-        return { ...i, amount, cost_per_piece: costPerPiece };
-      });
-      const totalAmount = items.reduce((s, i) => s + (Number(i.amount) || 0), 0);
-      const totalCostPerPiece = divideBy > 0 ? Number((totalAmount / divideBy).toFixed(2)) : 0;
-      return { ...prev, items, total_amount: totalAmount, total_cost_per_piece: totalCostPerPiece };
+    if (!formData.production_plan_id) return;
+    const q = new URLSearchParams();
+    if (formData.process_stage) q.set('process_stage', formData.process_stage);
+    if (!isNew && id) q.set('exclude_id', String(id));
+    api<{ data: string[] }>(`/machine-costs/order/${formData.production_plan_id}/costed-dates?${q}`)
+      .then(res => setCostedDates(res.data || []))
+      .catch(() => setCostedDates([]));
+  }, [formData.production_plan_id, formData.process_stage, id, isNew]);
+
+  // Output produced on the selected date (Daily Production).
+  useEffect(() => {
+    if (!formData.production_plan_id || !formData.production_date) { setDayOutput(0); return; }
+    const q = new URLSearchParams({ date: formData.production_date });
+    if (formData.process_stage) q.set('process_stage', formData.process_stage);
+    api<{ data: { output_qty: number } }>(`/machine-costs/order/${formData.production_plan_id}/day-output?${q}`)
+      .then(res => setDayOutput(Number(res.data?.output_qty) || 0))
+      .catch(() => setDayOutput(0));
+  }, [formData.production_plan_id, formData.process_stage, formData.production_date]);
+
+  // Total cost = Cost/UOM x today's output (not editable).
+  const priceItems = (items: CostItem[], qty: number): CostItem[] =>
+    items.map(i => {
+      const rate = Number(i.cost_per_uom) || 0;
+      return { ...i, amount: Number((rate * qty).toFixed(2)), cost_per_piece: qty > 0 ? rate : 0 };
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [formData.output_qty]);
 
   const recalculate = useCallback((items: CostItem[]) => {
     setFormData(prev => {
-      const totalAmount = items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
-      const outputQty = Number(prev.output_qty) || 0;
-      const totalCostPerPiece = outputQty > 0 ? Number((totalAmount / outputQty).toFixed(2)) : 0;
-      return {
-        ...prev,
-        items: items.map(item => {
-          const amount = Number(item.amount) || 0;
-          return { ...item, amount, cost_per_piece: outputQty > 0 ? Number((amount / outputQty).toFixed(2)) : 0 };
-        }),
-        total_amount: totalAmount,
-        total_cost_per_piece: totalCostPerPiece,
-      };
+      const priced = isPosted ? items : priceItems(items, dayOutput);
+      const totalAmount = priced.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+      const totalCostPerPiece = dayOutput > 0 ? Number((totalAmount / dayOutput).toFixed(2)) : 0;
+      return { ...prev, items: priced, total_amount: totalAmount, total_cost_per_piece: totalCostPerPiece };
     });
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dayOutput, isPosted]);
+
+  // Re-price rows whenever today's output or the rates change.
+  useEffect(() => {
+    if (isPosted || !formData.items.length) return;
+    const priced = priceItems(formData.items, dayOutput);
+    if (priced.some((p, k) => p.amount !== formData.items[k].amount || p.cost_per_piece !== formData.items[k].cost_per_piece)) recalculate(formData.items);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dayOutput, formData.items, isPosted]);
 
   const focusGridField = (index: number, field: 'machine' | 'amount' | 'remarks') => {
     requestAnimationFrame(() => {
@@ -237,14 +253,6 @@ export default function MachineCostForm() {
     if (focusNewLine) setFocusedNewLine(formData.items.length);
   };
   const removeLine = (index: number) => recalculate(formData.items.filter((_, i) => i !== index));
-
-  // Total cost is entered directly; actual cost per UOM is derived from output.
-  const recomputeRow = (item: CostItem): CostItem => {
-    const amount = Number(item.amount) || 0;
-    const divideBy = formData.output_qty || 0;
-    const costPerPiece = divideBy > 0 ? Number((amount / divideBy).toFixed(2)) : 0;
-    return { ...item, amount, cost_per_piece: costPerPiece };
-  };
 
   const updateLine = (index: number, field: keyof CostItem, value: string | number) => {
     const items = [...formData.items];
@@ -262,12 +270,8 @@ export default function MachineCostForm() {
       }
     }
 
-    if (field === 'machine_id' || field === 'amount') {
-      items[index] = recomputeRow(items[index]);
-    }
-
     recalculate(items);
-    if (field === 'machine_id' && value) focusGridField(index, 'amount');
+    if (field === 'machine_id' && value) focusGridField(index, 'remarks');
   };
 
   const handleGridKeyDown = (event: React.KeyboardEvent<HTMLInputElement>, index: number, field: 'amount' | 'remarks') => {
@@ -329,12 +333,13 @@ export default function MachineCostForm() {
   const handleSave = async () => {
     if (!formData.production_plan_id) { toast.error('No production plan linked'); return; }
     if (outputZero) { toast.error('Cost cannot be updated without output quantity'); return; }
+    if (dateTaken) { toast.error('Machine cost is already done for this date'); return; }
     const validItems = formData.items.filter(i => i.machine_id);
     if (validItems.length === 0) { toast.error('Add at least one machine'); return; }
     setSaving(true);
     try {
       const payload = { production_plan_id: formData.production_plan_id, production_date: formData.production_date,
-        process_stage: formData.process_stage, production_qty: formData.output_qty || 0, remarks: formData.remarks,
+        process_stage: formData.process_stage, production_qty: dayOutput, output_qty: dayOutput, remarks: formData.remarks,
         items: validItems.map(i => ({ machine_name: i.machine_name, machine_id: i.machine_id, group_id: i.group_id, group_name: i.group_name, uom: i.uom, total_qty: i.total_qty, cost_per_uom: i.cost_per_uom, amount: i.amount, cost_per_piece: i.cost_per_piece, remarks: i.remarks })),
       };
       if (isNew) {
@@ -384,18 +389,20 @@ export default function MachineCostForm() {
       {/* Header Info */}
       <div className="bg-white border border-gray-200 rounded-xl p-4 md:p-5 mb-5 shadow-sm">
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-4 md:gap-x-6 gap-y-3 md:gap-y-4 mb-4 pb-4 border-b border-gray-100">
-          <div><label className="text-[10px] md:text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Production Date</label>{isPosted ? <span className="text-xs md:text-sm font-medium text-gray-900">{formatDate(formData.production_date)}</span> : <input type="date" value={formData.production_date} onChange={e => setFormData(prev => ({ ...prev, production_date: e.target.value }))} className="w-full px-2 py-1.5 text-xs md:text-sm border border-gray-200 rounded-lg bg-gray-50 focus:bg-white focus:ring-2 focus:ring-blue-500" />}</div>
+          <div><label className="text-[10px] md:text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Production Date</label><input type="date" value={formData.production_date} disabled className="w-full px-2 py-1.5 text-xs md:text-sm border border-gray-200 rounded-lg bg-gray-100 text-gray-500 cursor-not-allowed" /></div>
           <div><label className="text-[10px] md:text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Transaction No.</label><p className="text-xs md:text-sm font-bold text-gray-900 bg-gray-50 px-2 py-1.5 rounded-lg border border-gray-100 truncate">{formData.transaction_no || 'Auto'}</p></div>
           <div><label className="text-[10px] md:text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Plan No.</label><p className="text-xs md:text-sm font-mono font-medium text-blue-700 truncate">{formData.order_no || '—'}</p></div>
           <div><label className="text-[10px] md:text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Customer</label><p className="text-xs md:text-sm font-medium text-gray-900 truncate">{formData.customer_name || '—'}</p></div>
           <div><label className="text-[10px] md:text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Article</label><p className="text-xs md:text-sm text-gray-900 truncate">{formData.article || '—'}</p></div>
           <div><label className="text-[10px] md:text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Color</label><p className="text-xs md:text-sm text-gray-900">{formData.color || '—'}</p></div>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-4 md:gap-x-6 gap-y-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-4 md:gap-x-6 gap-y-3">
           <div><label className="text-[10px] md:text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Planned Qty</label><p className="text-sm md:text-base font-bold text-gray-900 tabular-nums">{new Intl.NumberFormat('en-IN').format(formData.planned_qty)}</p></div>
-          <div><label className="text-[10px] md:text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Output Qty</label><p className="text-sm md:text-base font-bold text-gray-900 tabular-nums">{(Number(formData.planned_qty) || 0) <= 0 ? '—' : new Intl.NumberFormat('en-IN').format(formData.output_qty || 0)}</p></div>
+          <div><label className="text-[10px] md:text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Current Date</label>{isPosted ? <span className="text-xs md:text-sm font-medium text-gray-900">{formatDate(formData.production_date)}</span> : <input type="date" value={formData.production_date} onChange={e => handleDateChange(e.target.value)} className={`w-full px-2 py-1.5 text-xs md:text-sm border rounded-lg bg-gray-50 focus:bg-white focus:ring-2 focus:ring-blue-500 ${dateTaken ? 'border-red-400' : 'border-gray-200'}`} />}{!isPosted && dateTaken && <p className="text-[10px] text-red-600 mt-1">Cost already done for this date. Pick another date.</p>}</div>
+          <div><label className="text-[10px] md:text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Ask on Output</label><p className="text-sm md:text-base font-bold text-gray-900 tabular-nums">{(Number(formData.planned_qty) || 0) <= 0 ? '—' : new Intl.NumberFormat('en-IN').format(formData.output_qty || 0)}</p></div>
+          <div><label className="text-[10px] md:text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Today's Output</label><p className="text-sm md:text-base font-bold text-blue-700 tabular-nums">{new Intl.NumberFormat('en-IN').format(dayOutput)}</p></div>
           <div><label className="text-[10px] md:text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Balance Qty</label><p className={`text-sm md:text-base font-bold tabular-nums ${formData.balance_qty > 0 ? 'text-amber-700' : 'text-gray-900'}`}>{new Intl.NumberFormat('en-IN').format(Math.max(0, formData.planned_qty - formData.output_qty))}</p></div>
-          <div><label className="text-[10px] md:text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Process Stage</label>{isPosted ? <p className="text-xs md:text-sm font-medium text-gray-900">{formData.process_stage}</p> : <select value={formData.process_stage} onChange={e => handleStageChange(e.target.value)} className="w-full px-2 py-1.5 text-xs md:text-sm border border-gray-200 rounded-lg bg-gray-50 focus:bg-white focus:ring-2 focus:ring-blue-500">{stageList.length === 0 && <option value={formData.process_stage}>{formData.process_stage || 'All'}</option>}{formData.process_stage && !stageList.some(s => s.process_stage === formData.process_stage) && <option value={formData.process_stage}>{formData.process_stage}</option>}{stageList.map(s => <option key={s.process_stage} value={s.process_stage}>{s.process_stage}{s.machine_cost_id ? ' ✓' : ''}</option>)}</select>}{!isPosted && stageList.length > 0 && <p className="text-[10px] text-gray-400 mt-1">Switch stage to cost it separately · ✓ already has an entry</p>}</div>
+          <div><label className="text-[10px] md:text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Process Stage</label>{isPosted ? <p className="text-xs md:text-sm font-medium text-gray-900">{formData.process_stage}</p> : <select value={formData.process_stage} onChange={e => handleStageChange(e.target.value)} className="w-full px-2 py-1.5 text-xs md:text-sm border border-gray-200 rounded-lg bg-gray-50 focus:bg-white focus:ring-2 focus:ring-blue-500">{stageList.length === 0 && <option value={formData.process_stage}>{formData.process_stage || 'All'}</option>}{formData.process_stage && !stageList.some(s => s.process_stage === formData.process_stage) && <option value={formData.process_stage}>{formData.process_stage}</option>}{stageList.map(s => <option key={s.process_stage} value={s.process_stage}>{s.process_stage}{s.machine_cost_id ? ' ✓' : ''}</option>)}</select>}{!isPosted && stageList.length > 0 && <p className="text-[10px] text-gray-400 mt-1">Switch stage to cost it separately · ✓ already costed on some date</p>}</div>
         </div>
       </div>
 
@@ -423,22 +430,20 @@ export default function MachineCostForm() {
               <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase min-w-[200px]">Machine Name</th>
               <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase w-32">UOM</th>
               <th className="px-4 py-3 text-right text-xs font-bold text-gray-500 uppercase w-32">Total Cost (INR)</th>
-              <th className="px-4 py-3 text-right text-xs font-bold text-gray-500 uppercase w-36">Cost / UOM Actual (INR)</th>
-              <th className="px-4 py-3 text-right text-xs font-bold text-gray-500 uppercase w-36">Cost / UOM Std (INR)</th>
+              <th className="px-4 py-3 text-right text-xs font-bold text-gray-500 uppercase w-36">Cost / UOM</th>
               <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase min-w-[180px]">Remarks</th>
               {!isPosted && canWrite && <th className="px-4 py-3 text-center text-xs font-bold text-gray-500 uppercase w-16">Action</th>}
             </tr></thead>
             <tbody className="divide-y divide-gray-100">
               {formData.items.length === 0 ? (
-                <tr><td colSpan={isPosted ? 8 : 9} className="px-4 py-12 text-center"><div className="text-gray-400"><Plus size={32} className="mx-auto mb-2 opacity-40" /><p className="text-sm font-medium">No machines added</p><p className="text-xs mt-0.5">Click "+ Add Line" to start.</p></div></td></tr>
+                <tr><td colSpan={isPosted ? 7 : 8} className="px-4 py-12 text-center"><div className="text-gray-400"><Plus size={32} className="mx-auto mb-2 opacity-40" /><p className="text-sm font-medium">No machines added</p><p className="text-xs mt-0.5">Click "+ Add Line" to start.</p></div></td></tr>
               ) : formData.items.map((item, idx) => (
                 <tr key={idx} className={`transition-colors ${idx % 2 === 0 ? 'bg-white' : 'bg-gray-50/40'} hover:bg-blue-50/30 focus-within:bg-blue-50/60`}>
                   <td className="px-4 py-3 text-sm font-medium text-gray-400">{idx + 1}</td>
                   <td className="px-4 py-3"><span className="text-sm text-gray-700">{item.group_name || '—'}</span></td>
                   <td className="px-4 py-3">{isPosted ? <span className="text-sm font-medium text-gray-900">{item.machine_name}</span> : <SearchableSelect options={[{ value: '', label: 'Select Machine' }, ...machines.map(m => ({ value: String(m.id), label: m.name }))]} value={item.machine_id ? String(item.machine_id) : ''} onChange={val => updateLine(idx, 'machine_id', Number(val))} placeholder="Search machine..." disabled={outputZero} addNewPath="/cost-components/new" addNewLabel="Add Cost Component" onRefresh={loadMachines} autoFocus={focusedNewLine === idx} dataGridField={`machine-cost-${idx}-machine`} />}</td>
                   <td className="px-4 py-3"><span className="text-sm text-gray-700 bg-gray-50 px-2 py-1.5 rounded border border-gray-100 inline-block">{item.uom || '—'}</span></td>
-                  <td className="px-4 py-3">{isPosted ? <span className="text-sm font-semibold text-gray-900 block text-right tabular-nums">{formatCurrency(item.amount)}</span> : <input data-grid-field={`machine-cost-${idx}-amount`} type="number" step="0.01" value={item.amount || ''} onChange={e => updateLine(idx, 'amount', Number(e.target.value))} onKeyDown={e => handleGridKeyDown(e, idx, 'amount')} placeholder="0.00" className="w-full px-2.5 py-2 text-sm border border-gray-200 rounded-lg text-right focus:ring-2 focus:ring-blue-500 bg-white tabular-nums" />}</td>
-                  <td className="px-4 py-3"><span className="text-sm font-semibold text-gray-900 block text-right tabular-nums">{formatCurrency(item.cost_per_piece)}</span></td>
+                  <td className="px-4 py-3"><span className="text-sm font-semibold text-gray-900 block text-right tabular-nums">{formatCurrency(item.amount)}</span></td>
                   <td className="px-4 py-3"><span className="text-sm font-medium text-gray-700 block text-right tabular-nums">{formatCurrency(item.cost_per_uom)}</span></td>
                   <td className="px-4 py-3">{isPosted ? <span className="text-sm text-gray-600">{item.remarks || '—'}</span> : <input data-grid-field={`machine-cost-${idx}-remarks`} type="text" value={item.remarks} onChange={e => updateLine(idx, 'remarks', e.target.value)} onKeyDown={e => handleGridKeyDown(e, idx, 'remarks')} placeholder="Optional" className="w-full px-2.5 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 bg-white" />}</td>
                   {!isPosted && canWrite && <td className="px-4 py-3 text-center"><button onClick={() => removeLine(idx)} className="p-2 text-red-500 hover:bg-red-50 rounded-lg"><Trash2 size={15} /></button></td>}
@@ -465,11 +470,10 @@ export default function MachineCostForm() {
                     <div><label className="text-[10px] font-semibold text-gray-400 uppercase block mb-1">Machine Name</label>{isPosted ? <p className="text-sm font-medium text-gray-900">{item.machine_name}</p> : <SearchableSelect options={[{ value: '', label: 'Select Machine' }, ...machines.map(m => ({ value: String(m.id), label: m.name }))]} value={item.machine_id ? String(item.machine_id) : ''} onChange={val => updateLine(idx, 'machine_id', Number(val))} placeholder="Search machine..." disabled={outputZero} addNewPath="/cost-components/new" addNewLabel="Add Cost Component" onRefresh={loadMachines} />}</div>
                     <div className="grid grid-cols-2 gap-3">
                       <div><label className="text-[10px] font-semibold text-gray-400 uppercase block mb-1">UOM</label><p className="text-sm text-gray-700 bg-gray-50 px-2 py-1.5 rounded border border-gray-100">{item.uom || '—'}</p></div>
-                      <div><label className="text-[10px] font-semibold text-gray-400 uppercase block mb-1">Total Cost (INR)</label>{isPosted ? <p className="text-sm font-semibold text-gray-900 tabular-nums">{formatCurrency(item.amount)}</p> : <input type="number" step="0.01" value={item.amount || ''} onChange={e => updateLine(idx, 'amount', Number(e.target.value))} className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg text-right bg-white tabular-nums" />}</div>
+                      <div><label className="text-[10px] font-semibold text-gray-400 uppercase block mb-1">Total Cost (INR)</label><p className="text-sm font-semibold text-gray-900 tabular-nums">{formatCurrency(item.amount)}</p></div>
                     </div>
                     <div className="grid grid-cols-2 gap-3">
-                      <div><label className="text-[10px] font-semibold text-gray-400 uppercase block mb-1">Cost / UOM Actual (INR)</label><p className="text-sm font-semibold text-gray-900 tabular-nums">{formatCurrency(item.cost_per_piece)}</p></div>
-                      <div><label className="text-[10px] font-semibold text-gray-400 uppercase block mb-1">Cost / UOM Std (INR)</label><p className="text-sm font-medium text-gray-700 tabular-nums">{formatCurrency(item.cost_per_uom)}</p></div>
+                      <div><label className="text-[10px] font-semibold text-gray-400 uppercase block mb-1">Cost / UOM</label><p className="text-sm font-medium text-gray-700 tabular-nums">{formatCurrency(item.cost_per_uom)}</p></div>
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                       <div><label className="text-[10px] font-semibold text-gray-400 uppercase block mb-1">Remarks</label>{isPosted ? <p className="text-sm text-gray-600">{item.remarks || '—'}</p> : <input type="text" value={item.remarks} onChange={e => updateLine(idx, 'remarks', e.target.value)} placeholder="Optional" className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white" />}</div>
@@ -487,7 +491,7 @@ export default function MachineCostForm() {
             <h3 className="text-sm font-bold text-gray-900 mb-3 md:mb-4">Cost Summary</h3>
             <div className="grid grid-cols-2 gap-3 md:gap-4">
               <div className="bg-white border border-gray-200 rounded-lg p-3"><p className="text-[10px] md:text-[11px] font-semibold text-gray-400 uppercase mb-1">Total Amount (INR)</p><p className="text-base md:text-xl font-bold text-gray-900 tabular-nums">{formatCurrency(formData.total_amount)}</p></div>
-              <div className="bg-emerald-50 border-2 border-emerald-300 rounded-lg p-3"><p className="text-[10px] md:text-[11px] font-semibold text-emerald-600 uppercase mb-1">Total Machine Cost / UOM Actual (INR)</p><p className="text-lg md:text-2xl font-bold text-emerald-700 tabular-nums">{formatCurrency(formData.total_cost_per_piece)}</p></div>
+              <div className="bg-emerald-50 border-2 border-emerald-300 rounded-lg p-3"><p className="text-[10px] md:text-[11px] font-semibold text-emerald-600 uppercase mb-1">Total Machine Cost / UOM (INR)</p><p className="text-lg md:text-2xl font-bold text-emerald-700 tabular-nums">{formatCurrency(formData.total_cost_per_piece)}</p></div>
             </div>
           </div>
         )}

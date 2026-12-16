@@ -1,4 +1,13 @@
 import * as model from '../models/generalCostModel.js';
+import { getStageDayOutput } from '../models/productionStatusModel.js';
+
+export async function getDayOutput(req, res, next) {
+  try {
+    if (!req.query.date) return res.status(400).json({ error: 'date is required' });
+    const output_qty = await getStageDayOutput(req.params.orderId, req.query.date, req.query.process_stage || null);
+    res.json({ data: { output_qty } });
+  } catch (err) { next(err); }
+}
 
 export async function listOrders(req, res, next) {
   try {
@@ -28,6 +37,13 @@ export async function getStagesForOrder(req, res, next) {
   try {
     const rows = await model.getStagesForOrder(req.params.orderId);
     res.json({ data: rows });
+  } catch (err) { next(err); }
+}
+
+export async function getCostedDates(req, res, next) {
+  try {
+    const dates = await model.getCostedDates(req.params.orderId, req.query.process_stage || null, req.query.exclude_id || null);
+    res.json({ data: dates });
   } catch (err) { next(err); }
 }
 
