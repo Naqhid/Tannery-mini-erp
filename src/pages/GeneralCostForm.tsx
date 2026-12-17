@@ -287,10 +287,14 @@ export default function GeneralCostForm() {
   }, [formData.production_plan_id, formData.process_stage, formData.production_date]);
 
   // Total cost = Cost/UOM x today's output (not editable).
+  const isPieceUom = (u: string) => /^(pc|pcs|piece|pieces)$/i.test((u || '').trim());
+  // Piece UOM rows take today's output as Total Qty (locked); other UOMs use the user-entered qty.
   const priceItems = (items: CostItem[], qty: number): CostItem[] =>
     items.map(i => {
       const rate = Number(i.cost_per_uom) || 0;
-      return { ...i, amount: Number((rate * qty).toFixed(2)), cost_per_piece: qty > 0 ? rate : 0 };
+      const totalQty = isPieceUom(i.uom) ? qty : (Number(i.total_qty) || 0);
+      const amount = Number((rate * totalQty).toFixed(2));
+      return { ...i, total_qty: totalQty, amount, cost_per_piece: qty > 0 ? Number((amount / qty).toFixed(2)) : 0 };
     });
 
   const recalculate = useCallback((items: CostItem[]) => {
@@ -307,7 +311,7 @@ export default function GeneralCostForm() {
   useEffect(() => {
     if (isPosted || !formData.items.length) return;
     const priced = priceItems(formData.items, dayOutput);
-    if (priced.some((p, k) => p.amount !== formData.items[k].amount || p.cost_per_piece !== formData.items[k].cost_per_piece)) recalculate(formData.items);
+    if (priced.some((p, k) => p.amount !== formData.items[k].amount || p.total_qty !== formData.items[k].total_qty || p.cost_per_piece !== formData.items[k].cost_per_piece)) recalculate(formData.items);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dayOutput, formData.items, isPosted]);
 
@@ -586,6 +590,20 @@ export default function GeneralCostForm() {
             <p className="text-sm md:text-base font-bold text-gray-900 tabular-nums">{new Intl.NumberFormat('en-IN').format(formData.planned_qty || formData.order_qty)}</p>
           </div>
           <div>
+            <label className="text-[10px] md:text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">As on Output</label>
+            <p className="text-sm md:text-base font-bold text-gray-900 tabular-nums">{(Number(formData.planned_qty || formData.order_qty) || 0) <= 0 ? '—' : new Intl.NumberFormat('en-IN').format(formData.output_qty || 0)}</p>
+          </div>
+          <div>
+            <label className="text-[10px] md:text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Today's Output</label>
+            <p className="text-sm md:text-base font-bold text-blue-700 tabular-nums">{new Intl.NumberFormat('en-IN').format(dayOutput)}</p>
+          </div>
+          <div>
+            <label className="text-[10px] md:text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Balance Qty</label>
+            <p className={`text-sm md:text-base font-bold tabular-nums ${(formData.planned_qty - formData.output_qty) > 0 ? 'text-amber-700' : 'text-gray-900'}`}>
+              {new Intl.NumberFormat('en-IN').format(Math.max(0, formData.planned_qty - formData.output_qty))}
+            </p>
+          </div>
+          <div>
             <label className="text-[10px] md:text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Current Date</label>
             {isPosted ? (
               <span className="text-xs md:text-sm font-medium text-gray-900">{formatDate(formData.production_date)}</span>
@@ -598,20 +616,6 @@ export default function GeneralCostForm() {
               />
             )}
             {!isPosted && dateTaken && <p className="text-[10px] text-red-600 mt-1">Cost already done for this date. Pick another date.</p>}
-          </div>
-          <div>
-            <label className="text-[10px] md:text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Ask on Output</label>
-            <p className="text-sm md:text-base font-bold text-gray-900 tabular-nums">{(Number(formData.planned_qty || formData.order_qty) || 0) <= 0 ? '—' : new Intl.NumberFormat('en-IN').format(formData.output_qty || 0)}</p>
-          </div>
-          <div>
-            <label className="text-[10px] md:text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Today's Output</label>
-            <p className="text-sm md:text-base font-bold text-blue-700 tabular-nums">{new Intl.NumberFormat('en-IN').format(dayOutput)}</p>
-          </div>
-          <div>
-            <label className="text-[10px] md:text-[11px] font-semibold text-gray-400 uppercase tracking-wider block mb-1">Balance Qty</label>
-            <p className={`text-sm md:text-base font-bold tabular-nums ${(formData.planned_qty - formData.output_qty) > 0 ? 'text-amber-700' : 'text-gray-900'}`}>
-              {new Intl.NumberFormat('en-IN').format(Math.max(0, formData.planned_qty - formData.output_qty))}
-            </p>
           </div>
         </div>
       </div>
@@ -646,6 +650,7 @@ export default function GeneralCostForm() {
                 <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider w-40">Group</th>
                 <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider min-w-[200px]">Cost Category</th>
                 <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider w-24">UOM</th>
+                <th className="px-4 py-3 text-right text-xs font-bold text-gray-500 uppercase tracking-wider w-32">Total Qty</th>
                 <th className="px-4 py-3 text-right text-xs font-bold text-gray-500 uppercase tracking-wider w-32">Total Cost (INR)</th>
                 <th className="px-4 py-3 text-right text-xs font-bold text-gray-500 uppercase tracking-wider w-32">Cost / UOM</th>
                 <th className="px-4 py-3 text-left text-xs font-bold text-gray-500 uppercase tracking-wider min-w-[180px]">Remarks</th>
@@ -655,7 +660,7 @@ export default function GeneralCostForm() {
             <tbody className="divide-y divide-gray-100">
               {formData.items.length === 0 ? (
                 <tr>
-                  <td colSpan={isPosted ? 7 : 8} className="px-4 py-12 text-center">
+                  <td colSpan={isPosted ? 8 : 9} className="px-4 py-12 text-center">
                     <div className="text-gray-400">
                       <Plus size={32} className="mx-auto mb-2 opacity-40" />
                       <p className="text-sm font-medium">No cost components added</p>
@@ -690,6 +695,13 @@ export default function GeneralCostForm() {
                     </td>
                     <td className="px-4 py-3">
                       <span className="text-sm text-gray-700">{item.uom || '—'}</span>
+                    </td>
+                    <td className="px-4 py-3">
+                      {isPosted || isPieceUom(item.uom) || !item.cost_category_id ? (
+                        <span className="text-sm text-gray-700 block text-right tabular-nums bg-gray-50 px-2 py-1.5 rounded border border-gray-100">{new Intl.NumberFormat('en-IN').format(Number(item.total_qty) || 0)}</span>
+                      ) : (
+                        <input type="number" min="0" step="any" value={item.total_qty || ''} onChange={e => updateLine(idx, 'total_qty', Number(e.target.value))} className="w-full px-2.5 py-2 text-sm text-right border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 bg-white" />
+                      )}
                     </td>
                     <td className="px-4 py-3">
                       {isPosted ? (
@@ -769,6 +781,14 @@ export default function GeneralCostForm() {
                       <div>
                         <label className="text-[10px] font-semibold text-gray-400 uppercase block mb-1">UOM</label>
                         <p className="text-sm text-gray-700">{item.uom || '—'}</p>
+                      </div>
+                      <div>
+                        <label className="text-[10px] font-semibold text-gray-400 uppercase block mb-1">Total Qty</label>
+                        {isPosted || isPieceUom(item.uom) || !item.cost_category_id ? (
+                          <p className="text-sm text-gray-700 bg-gray-50 px-2 py-1.5 rounded border border-gray-100 tabular-nums">{new Intl.NumberFormat('en-IN').format(Number(item.total_qty) || 0)}</p>
+                        ) : (
+                          <input type="number" min="0" step="any" value={item.total_qty || ''} onChange={e => updateLine(idx, 'total_qty', Number(e.target.value))} className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white" />
+                        )}
                       </div>
                       <div>
                         <label className="text-[10px] font-semibold text-gray-400 uppercase block mb-1">Total Cost (INR)</label>
