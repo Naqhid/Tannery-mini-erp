@@ -529,6 +529,26 @@ export async function getOrderDateSummary(orderId, date) {
   return row || { planned_qty: 0, output_qty: 0 };
 }
 
+/** Output qty on one date for a plan's stage (stage defaults to the order's own stage). */
+export async function getStageDayOutput(orderId, date, processStage = null) {
+  const [[order]] = await pool.query(
+    `SELECT production_plan_id, process_stage FROM production_status_orders WHERE id=? AND deleted_at IS NULL`,
+    [orderId]
+  );
+  if (!order) return 0;
+  const stage = processStage && processStage !== 'All' ? processStage : order.process_stage;
+  const [[row]] = await pool.query(
+    `SELECT COALESCE(SUM(t.output_qty),0) AS output_qty
+       FROM production_status_orders o
+       JOIN production_status_transactions t ON t.production_status_order_id = o.id AND t.deleted_at IS NULL
+      WHERE o.production_plan_id = ? AND o.deleted_at IS NULL
+        AND o.process_stage COLLATE utf8mb4_unicode_ci = ? COLLATE utf8mb4_unicode_ci
+        AND DATE(t.production_date) = DATE(?)`,
+    [order.production_plan_id, stage, date]
+  );
+  return Number(row?.output_qty) || 0;
+}
+
 /** Post a Daily Production order - locks it from further editing */
 export async function postOrder(id, userId = null) {
   // Check if already posted
