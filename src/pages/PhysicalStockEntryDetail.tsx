@@ -100,7 +100,8 @@ export default function PhysicalStockEntryDetail() {
       });
       if (d.items?.length) {
         setItems(d.items.map((it: any) => {
-          const sysQty = parseFloat(it.system_qty) || 0;$([char]13)$([char]10)          return {
+          const sysQty = parseFloat(it.system_qty) || 0;
+          return {
             _key: genKey(),
             material_id: String(it.material_id || ''),
             material_code: it.material_code || it.item_code || '',
@@ -108,7 +109,8 @@ export default function PhysicalStockEntryDetail() {
             uom: it.uom || '',
             location: it.location || it.location_rack || '',
             system_qty: parseFloat(it.system_qty) || 0,
-            physical_qty: String(it.physical_qty || ''),$([char]13)$([char]10)            variance_qty: (parseFloat(it.physical_qty) || 0) - sysQty,
+            physical_qty: String(it.physical_qty || ''),
+            variance_qty: (parseFloat(it.physical_qty) || 0) - sysQty,
             avg_rate: parseFloat(it.avg_rate) || 0,
             variance_value: parseFloat(it.variance_value) || 0,
             remarks: it.remarks || '',
@@ -138,7 +140,8 @@ export default function PhysicalStockEntryDetail() {
         if (it._key !== rowKey) return it;
         const systemQty = info.data.available_qty || 0;
         const avgRate = info.data.avg_rate || 0;
-        const varQty = parseFloat(((parseFloat(it.physical_qty) || 0) - systemQty).toFixed(6));$([char]13)$([char]10)        return { ...it, system_qty: systemQty, avg_rate: avgRate, variance_qty: varQty, variance_value: parseFloat((varQty * avgRate).toFixed(2)) };
+        const varQty = parseFloat(((parseFloat(it.physical_qty) || 0) - systemQty).toFixed(6));
+        return { ...it, system_qty: systemQty, avg_rate: avgRate, variance_qty: varQty, variance_value: parseFloat((varQty * avgRate).toFixed(2)) };
       }));
     } catch {}
   };
@@ -148,7 +151,9 @@ export default function PhysicalStockEntryDetail() {
       if (it._key !== key) return it;
       const updated = { ...it, [field]: value };
       if (field === 'physical_qty') {
-        const varQty = parseFloat(((parseFloat(value) || 0) - updated.system_qty).toFixed(6));$([char]13)$([char]10)        updated.variance_qty = varQty;$([char]13)$([char]10)        updated.variance_value = parseFloat((varQty * updated.avg_rate).toFixed(2));
+        const varQty = parseFloat(((parseFloat(value) || 0) - updated.system_qty).toFixed(6));
+        updated.variance_qty = varQty;
+        updated.variance_value = parseFloat((varQty * updated.avg_rate).toFixed(2));
       }
       return updated;
     }));
