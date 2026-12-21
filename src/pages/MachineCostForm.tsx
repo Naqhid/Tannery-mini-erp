@@ -217,11 +217,11 @@ export default function MachineCostForm() {
 
   // Total cost = Cost/UOM x today's output (not editable).
   const isPieceUom = (u: string) => /^(pc|pcs|piece|pieces)$/i.test((u || '').trim());
-  // Piece UOM rows take today's output as Total Qty (locked); other UOMs use the user-entered qty.
+  // Total Qty is user-editable. Piece-UOM rows are pre-filled with today's output when the line is picked.
   const priceItems = (items: CostItem[], qty: number): CostItem[] =>
     items.map(i => {
       const rate = Number(i.cost_per_uom) || 0;
-      const totalQty = isPieceUom(i.uom) ? qty : (Number(i.total_qty) || 0);
+      const totalQty = Number(i.total_qty) || 0;
       const amount = Number((rate * totalQty).toFixed(2));
       return { ...i, total_qty: totalQty, amount, cost_per_piece: qty > 0 ? Number((amount / qty).toFixed(2)) : 0 };
     });
@@ -271,6 +271,7 @@ export default function MachineCostForm() {
         items[index].group_name = machine.group_name || '';
         items[index].uom = machine.uom || '';
         items[index].cost_per_uom = machine.rate || 0;
+        items[index].total_qty = isPieceUom(machine.uom) ? dayOutput : 0;
       }
     }
 
@@ -448,7 +449,7 @@ export default function MachineCostForm() {
                   <td className="px-4 py-3"><span className="text-sm text-gray-700">{item.group_name || '—'}</span></td>
                   <td className="px-4 py-3">{isPosted ? <span className="text-sm font-medium text-gray-900">{item.machine_name}</span> : <SearchableSelect options={[{ value: '', label: 'Select Machine' }, ...machines.map(m => ({ value: String(m.id), label: m.name }))]} value={item.machine_id ? String(item.machine_id) : ''} onChange={val => updateLine(idx, 'machine_id', Number(val))} placeholder="Search machine..." disabled={outputZero} addNewPath="/cost-components/new" addNewLabel="Add Cost Component" onRefresh={loadMachines} autoFocus={focusedNewLine === idx} dataGridField={`machine-cost-${idx}-machine`} />}</td>
                   <td className="px-4 py-3"><span className="text-sm text-gray-700 bg-gray-50 px-2 py-1.5 rounded border border-gray-100 inline-block">{item.uom || '—'}</span></td>
-                  <td className="px-4 py-3">{isPosted || isPieceUom(item.uom) || !item.machine_id ? <span className="text-sm text-gray-700 block text-right tabular-nums bg-gray-50 px-2 py-1.5 rounded border border-gray-100">{new Intl.NumberFormat('en-IN').format(Number(item.total_qty) || 0)}</span> : <input type="number" min="0" step="any" value={item.total_qty || ''} onChange={e => updateLine(idx, 'total_qty', Number(e.target.value))} className="w-full min-w-[90px] px-2.5 py-2 text-sm text-right border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 bg-white" />}</td>
+                  <td className="px-4 py-3">{isPosted || !item.machine_id ? <span className="text-sm text-gray-700 block text-right tabular-nums bg-gray-50 px-2 py-1.5 rounded border border-gray-100">{new Intl.NumberFormat('en-IN').format(Number(item.total_qty) || 0)}</span> : <input type="number" min="0" step="any" value={item.total_qty || ''} onChange={e => updateLine(idx, 'total_qty', Number(e.target.value))} className="w-full min-w-[90px] px-2.5 py-2 text-sm text-right border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 bg-white" />}</td>
                   <td className="px-4 py-3"><span className="text-sm font-semibold text-gray-900 block text-right tabular-nums">{formatCurrency(item.amount)}</span></td>
                   <td className="px-4 py-3"><span className="text-sm font-medium text-gray-700 block text-right tabular-nums">{formatCurrency(item.cost_per_uom)}</span></td>
                   <td className="px-4 py-3">{isPosted ? <span className="text-sm text-gray-600">{item.remarks || '—'}</span> : <input data-grid-field={`machine-cost-${idx}-remarks`} type="text" value={item.remarks} onChange={e => updateLine(idx, 'remarks', e.target.value)} onKeyDown={e => handleGridKeyDown(e, idx, 'remarks')} placeholder="Optional" className="w-full px-2.5 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 bg-white" />}</td>
@@ -476,7 +477,7 @@ export default function MachineCostForm() {
                     <div><label className="text-[10px] font-semibold text-gray-400 uppercase block mb-1">Machine Name</label>{isPosted ? <p className="text-sm font-medium text-gray-900">{item.machine_name}</p> : <SearchableSelect options={[{ value: '', label: 'Select Machine' }, ...machines.map(m => ({ value: String(m.id), label: m.name }))]} value={item.machine_id ? String(item.machine_id) : ''} onChange={val => updateLine(idx, 'machine_id', Number(val))} placeholder="Search machine..." disabled={outputZero} addNewPath="/cost-components/new" addNewLabel="Add Cost Component" onRefresh={loadMachines} />}</div>
                     <div className="grid grid-cols-2 gap-3">
                       <div><label className="text-[10px] font-semibold text-gray-400 uppercase block mb-1">UOM</label><p className="text-sm text-gray-700 bg-gray-50 px-2 py-1.5 rounded border border-gray-100">{item.uom || '—'}</p></div>
-                      <div><label className="text-[10px] font-semibold text-gray-400 uppercase block mb-1">Total Qty</label>{isPosted || isPieceUom(item.uom) || !item.machine_id ? <p className="text-sm text-gray-700 bg-gray-50 px-2 py-1.5 rounded border border-gray-100 tabular-nums">{new Intl.NumberFormat('en-IN').format(Number(item.total_qty) || 0)}</p> : <input type="number" min="0" step="any" value={item.total_qty || ''} onChange={e => updateLine(idx, 'total_qty', Number(e.target.value))} className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white" />}</div>
+                      <div><label className="text-[10px] font-semibold text-gray-400 uppercase block mb-1">Total Qty</label>{isPosted || !item.machine_id ? <p className="text-sm text-gray-700 bg-gray-50 px-2 py-1.5 rounded border border-gray-100 tabular-nums">{new Intl.NumberFormat('en-IN').format(Number(item.total_qty) || 0)}</p> : <input type="number" min="0" step="any" value={item.total_qty || ''} onChange={e => updateLine(idx, 'total_qty', Number(e.target.value))} className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white" />}</div>
                       <div><label className="text-[10px] font-semibold text-gray-400 uppercase block mb-1">Total Cost (INR)</label><p className="text-sm font-semibold text-gray-900 tabular-nums">{formatCurrency(item.amount)}</p></div>
                     </div>
                     <div className="grid grid-cols-2 gap-3">

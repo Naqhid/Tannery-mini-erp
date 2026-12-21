@@ -288,11 +288,11 @@ export default function GeneralCostForm() {
 
   // Total cost = Cost/UOM x today's output (not editable).
   const isPieceUom = (u: string) => /^(pc|pcs|piece|pieces)$/i.test((u || '').trim());
-  // Piece UOM rows take today's output as Total Qty (locked); other UOMs use the user-entered qty.
+  // Total Qty is user-editable. Piece-UOM rows are pre-filled with today's output when the line is picked.
   const priceItems = (items: CostItem[], qty: number): CostItem[] =>
     items.map(i => {
       const rate = Number(i.cost_per_uom) || 0;
-      const totalQty = isPieceUom(i.uom) ? qty : (Number(i.total_qty) || 0);
+      const totalQty = Number(i.total_qty) || 0;
       const amount = Number((rate * totalQty).toFixed(2));
       return { ...i, total_qty: totalQty, amount, cost_per_piece: qty > 0 ? Number((amount / qty).toFixed(2)) : 0 };
     });
@@ -346,6 +346,7 @@ export default function GeneralCostForm() {
         const uom = comp.primary_uom_name || comp.uom || 'Sq.Ft.';
         items[index].uom = uom;
         items[index].cost_per_uom = comp.rate || 0;
+        items[index].total_qty = isPieceUom(uom) ? dayOutput : 0;
       }
     }
 
@@ -697,7 +698,7 @@ export default function GeneralCostForm() {
                       <span className="text-sm text-gray-700">{item.uom || '—'}</span>
                     </td>
                     <td className="px-4 py-3">
-                      {isPosted || isPieceUom(item.uom) || !item.cost_category_id ? (
+                      {isPosted || !item.cost_category_id ? (
                         <span className="text-sm text-gray-700 block text-right tabular-nums bg-gray-50 px-2 py-1.5 rounded border border-gray-100">{new Intl.NumberFormat('en-IN').format(Number(item.total_qty) || 0)}</span>
                       ) : (
                         <input type="number" min="0" step="any" value={item.total_qty || ''} onChange={e => updateLine(idx, 'total_qty', Number(e.target.value))} className="w-full px-2.5 py-2 text-sm text-right border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 bg-white" />
@@ -784,7 +785,7 @@ export default function GeneralCostForm() {
                       </div>
                       <div>
                         <label className="text-[10px] font-semibold text-gray-400 uppercase block mb-1">Total Qty</label>
-                        {isPosted || isPieceUom(item.uom) || !item.cost_category_id ? (
+                        {isPosted || !item.cost_category_id ? (
                           <p className="text-sm text-gray-700 bg-gray-50 px-2 py-1.5 rounded border border-gray-100 tabular-nums">{new Intl.NumberFormat('en-IN').format(Number(item.total_qty) || 0)}</p>
                         ) : (
                           <input type="number" min="0" step="any" value={item.total_qty || ''} onChange={e => updateLine(idx, 'total_qty', Number(e.target.value))} className="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-white" />
