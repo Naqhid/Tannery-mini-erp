@@ -27,7 +27,7 @@ async function postAdjustmentToLedger(conn, entryId, entry, items, createdBy) {
     // Additive behaviour: the quantity entered is the amount to ADD to the
     // current stock (a positive value increases stock, a negative value
     // decreases it). It is NOT a physical count / variance.
-    const addQty = Number(parseFloat(item.physical_qty) || 0);
+    const addQty = Number(((parseFloat(item.physical_qty) || 0) - (parseFloat(item.system_qty) || 0)).toFixed(6));
     if (Math.abs(addQty) < 0.000001) continue; // nothing to add
 
     const unitCost = Number(parseFloat(item.avg_rate) || 0);
@@ -95,6 +95,7 @@ export async function getAll({ search, entry_no, warehouse_id, status, from_date
        pse.item_group, pse.item_id, pse.uom, pse.reference_no,
        pse.total_items, pse.matched_items, pse.variance_items,
        pse.total_variance_qty, pse.total_variance_value, pse.status, pse.remarks,
+       (SELECT COALESCE(SUM(i.physical_qty),0) FROM physical_stock_entry_items i WHERE i.entry_id = pse.id) AS total_physical_qty,
        w.name AS warehouse_name
      FROM physical_stock_entries pse
      LEFT JOIN warehouses w ON pse.warehouse_id = w.id
@@ -184,7 +185,7 @@ export async function create(data, items = [], createdBy = null) {
       
       totalVarianceQty += varianceQty;
       // For value, we'd need the unit price, but we'll just use qty for now
-      totalVarianceValue += varianceQty; // This would be varianceQty * unitPrice in a real implementation
+      totalVarianceValue += varianceQty * (parseFloat(item.avg_rate) || 0);
     }
 
     const [result] = await conn.query(
@@ -225,7 +226,7 @@ export async function create(data, items = [], createdBy = null) {
       const systemQty = parseFloat(item.system_qty) || 0;
       const physicalQty = parseFloat(item.physical_qty) || 0;
       const varianceQty = physicalQty - systemQty;
-      const varianceValue = varianceQty; // Would be varianceQty * unitPrice with actual pricing
+      const varianceValue = Number((varianceQty * (parseFloat(item.avg_rate) || 0)).toFixed(2));
 
       await conn.query(
         `INSERT INTO physical_stock_entry_items (
@@ -286,7 +287,7 @@ export async function update(id, data, items = [], updatedBy = null) {
       if (varianceQty !== 0) varianceItems++;
       
       totalVarianceQty += varianceQty;
-      totalVarianceValue += varianceQty;
+      totalVarianceValue += varianceQty * (parseFloat(item.avg_rate) || 0);
     }
 
     await conn.query(
@@ -329,7 +330,7 @@ export async function update(id, data, items = [], updatedBy = null) {
       const systemQty = parseFloat(item.system_qty) || 0;
       const physicalQty = parseFloat(item.physical_qty) || 0;
       const varianceQty = physicalQty - systemQty;
-      const varianceValue = varianceQty;
+      const varianceValue = Number((varianceQty * (parseFloat(item.avg_rate) || 0)).toFixed(2));
 
       await conn.query(
         `INSERT INTO physical_stock_entry_items (

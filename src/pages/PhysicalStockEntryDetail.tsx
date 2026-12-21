@@ -100,8 +100,7 @@ export default function PhysicalStockEntryDetail() {
       });
       if (d.items?.length) {
         setItems(d.items.map((it: any) => {
-          const addQty = parseFloat(it.physical_qty) || 0;
-          return {
+          const sysQty = parseFloat(it.system_qty) || 0;$([char]13)$([char]10)          return {
             _key: genKey(),
             material_id: String(it.material_id || ''),
             material_code: it.material_code || it.item_code || '',
@@ -109,9 +108,7 @@ export default function PhysicalStockEntryDetail() {
             uom: it.uom || '',
             location: it.location || it.location_rack || '',
             system_qty: parseFloat(it.system_qty) || 0,
-            physical_qty: String(it.physical_qty || ''),
-            // Additive: variance == entered add qty.
-            variance_qty: addQty,
+            physical_qty: String(it.physical_qty || ''),$([char]13)$([char]10)            variance_qty: (parseFloat(it.physical_qty) || 0) - sysQty,
             avg_rate: parseFloat(it.avg_rate) || 0,
             variance_value: parseFloat(it.variance_value) || 0,
             remarks: it.remarks || '',
@@ -141,9 +138,7 @@ export default function PhysicalStockEntryDetail() {
         if (it._key !== rowKey) return it;
         const systemQty = info.data.available_qty || 0;
         const avgRate = info.data.avg_rate || 0;
-        const addQty = parseFloat(it.physical_qty) || 0;
-        // Additive: entered qty is added to current stock.
-        return { ...it, system_qty: systemQty, avg_rate: avgRate, variance_qty: addQty, variance_value: parseFloat((addQty * avgRate).toFixed(2)) };
+        const varQty = parseFloat(((parseFloat(it.physical_qty) || 0) - systemQty).toFixed(6));$([char]13)$([char]10)        return { ...it, system_qty: systemQty, avg_rate: avgRate, variance_qty: varQty, variance_value: parseFloat((varQty * avgRate).toFixed(2)) };
       }));
     } catch {}
   };
@@ -153,10 +148,7 @@ export default function PhysicalStockEntryDetail() {
       if (it._key !== key) return it;
       const updated = { ...it, [field]: value };
       if (field === 'physical_qty') {
-        // Additive: entered qty is the amount to add (variance == add qty).
-        const addQty = parseFloat(value) || 0;
-        updated.variance_qty = addQty;
-        updated.variance_value = parseFloat((addQty * updated.avg_rate).toFixed(2));
+        const varQty = parseFloat(((parseFloat(value) || 0) - updated.system_qty).toFixed(6));$([char]13)$([char]10)        updated.variance_qty = varQty;$([char]13)$([char]10)        updated.variance_value = parseFloat((varQty * updated.avg_rate).toFixed(2));
       }
       return updated;
     }));
@@ -332,10 +324,10 @@ export default function PhysicalStockEntryDetail() {
                 <th className="text-left px-4 py-3 text-xs font-semibold text-gray-600">UOM</th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-gray-600">Location/Rack</th>
                 <th className="text-right px-4 py-3 text-xs font-semibold text-gray-600">Current Stock</th>
-                <th className="text-right px-4 py-3 text-xs font-semibold text-gray-600">Add Qty <span className="text-red-500">*</span></th>
-                <th className="text-right px-4 py-3 text-xs font-semibold text-gray-600">New Stock</th>
+                <th className="text-right px-4 py-3 text-xs font-semibold text-gray-600">Physical Qty <span className="text-red-500">*</span></th>
+                <th className="text-right px-4 py-3 text-xs font-semibold text-gray-600">Variance Qty</th>
                 <th className="text-right px-4 py-3 text-xs font-semibold text-gray-600">Avg Rate</th>
-                <th className="text-right px-4 py-3 text-xs font-semibold text-gray-600">Add Value</th>
+                <th className="text-right px-4 py-3 text-xs font-semibold text-gray-600">Variance Value</th>
                 <th className="text-center px-4 py-3 text-xs font-semibold text-gray-600">Action</th>
               </tr>
             </thead>
@@ -369,8 +361,8 @@ export default function PhysicalStockEntryDetail() {
                   <td className="px-4 py-3">
                     <input type="number" step="0.01" value={item.physical_qty} onChange={e => updateItem(item._key, 'physical_qty', e.target.value)} className="w-full px-2 py-1.5 text-xs text-right border border-gray-200 rounded-lg min-w-[80px] focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500" placeholder="0.00" />
                   </td>
-                  <td className="px-4 py-3 text-right text-xs font-medium text-blue-700">
-                    {fmt(item.system_qty + item.variance_qty)}
+                  <td className={`px-4 py-3 text-right text-xs font-medium ${item.variance_qty < 0 ? 'text-red-600' : item.variance_qty > 0 ? 'text-emerald-600' : 'text-gray-600'}`}>
+                    {item.variance_qty > 0 ? '+' : ''}{fmt(item.variance_qty)}
                   </td>
                   <td className="px-4 py-3 text-right text-xs text-gray-700">{fmt(item.avg_rate)}</td>
                   <td className={`px-4 py-3 text-right text-xs font-medium ${item.variance_value < 0 ? 'text-red-600' : item.variance_value > 0 ? 'text-emerald-600' : 'text-gray-600'}`}>

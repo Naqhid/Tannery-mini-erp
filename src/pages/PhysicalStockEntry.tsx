@@ -30,6 +30,7 @@ interface PhysicalStockEntry {
   matched_items: number;
   variance_items: number;
   total_variance_qty: number;
+  total_physical_qty?: number;
   total_variance_value: number;
   items?: PhysicalStockEntryItem[];
 }
@@ -664,6 +665,8 @@ export default function PhysicalStockEntry() {
                 <th className="text-center px-4 py-3 text-[11px] font-semibold text-gray-600 uppercase tracking-wider">Items</th>
                 <th className="text-center px-4 py-3 text-[11px] font-semibold text-gray-600 uppercase tracking-wider">Matched</th>
                 <th className="text-center px-4 py-3 text-[11px] font-semibold text-gray-600 uppercase tracking-wider">Variance</th>
+                <th className="text-right px-4 py-3 text-[11px] font-semibold text-gray-600 uppercase tracking-wider">Physical Qty</th>
+                <th className="text-right px-4 py-3 text-[11px] font-semibold text-gray-600 uppercase tracking-wider">Variance Qty</th>
                 <th className="text-right px-4 py-3 text-[11px] font-semibold text-gray-600 uppercase tracking-wider">Variance Value</th>
                 <th className="text-center px-4 py-3 text-[11px] font-semibold text-gray-600 uppercase tracking-wider">Status</th>
                 <th className="text-center px-4 py-3 text-[11px] font-semibold text-gray-600 uppercase tracking-wider">Actions</th>
@@ -672,14 +675,14 @@ export default function PhysicalStockEntry() {
             <tbody className="divide-y divide-gray-50">
               {loading ? (
                 <tr>
-                  <td colSpan={12} className="text-center py-12">
+                  <td colSpan={14} className="text-center py-12">
                     <Loader2 className="w-8 h-8 animate-spin mx-auto text-blue-600" />
                     <p className="text-xs text-gray-500 mt-2">Loading entries...</p>
                   </td>
                 </tr>
               ) : data.length === 0 ? (
                 <tr>
-                  <td colSpan={12} className="text-center py-12">
+                  <td colSpan={14} className="text-center py-12">
                     <Package className="w-10 h-10 mx-auto text-gray-300 mb-2" />
                     <p className="text-sm text-gray-500 font-medium">No physical stock entries found</p>
                     <p className="text-xs text-gray-400 mt-1">Try adjusting your search or filters</p>
@@ -709,6 +712,8 @@ export default function PhysicalStockEntry() {
                     <td className="px-4 py-3 text-center">
                       <span className={`inline-flex items-center justify-center min-w-[24px] h-6 px-1.5 rounded-md font-semibold text-[11px] ${entry.variance_items > 0 ? 'bg-rose-50 text-rose-700' : 'bg-gray-50 text-gray-500'}`}>{entry.variance_items}</span>
                     </td>
+                    <td className="px-4 py-3 text-right text-xs font-medium text-gray-700">{Number(entry.total_physical_qty || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                    <td className={`px-4 py-3 text-right text-xs font-semibold ${Number(entry.total_variance_qty || 0) < 0 ? 'text-rose-600' : Number(entry.total_variance_qty || 0) > 0 ? 'text-emerald-600' : 'text-gray-500'}`}>{Number(entry.total_variance_qty || 0) > 0 ? '+' : ''}{Number(entry.total_variance_qty || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                     <td className="px-4 py-3 text-right">
                       <span className={`text-xs font-semibold ${Number(entry.total_variance_value || 0) < 0 ? 'text-rose-600' : Number(entry.total_variance_value || 0) > 0 ? 'text-emerald-600' : 'text-gray-500'}`}>
                         {Number(entry.total_variance_value || 0) > 0 ? '+' : ''}{Number(entry.total_variance_value || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
