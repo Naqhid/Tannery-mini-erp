@@ -293,11 +293,30 @@ export async function update(id, data, items = [], updatedBy = null) {
 
     // Only affect stock/transactions if posting
     if (newStatus === 'Posted') {
+      const issue_no = data.issue_no || current?.issue_no || null;
       for (const item of items) {
         await updateStock(conn, data.warehouse_id, item.material_id, item.uom, -(parseFloat(item.issue_qty) || 0), 0);
+        // The old ledger rows were deleted above (or never existed for a Draft),
+        // so write this issue's ledger rows again — same as create().
+        await addLedgerEntry(conn, {
+          transaction_date: data.issue_date,
+          transaction_type: 'Issue',
+          reference_type: 'material_issue',
+          reference_id: id,
+          reference_no: issue_no,
+          warehouse_id: data.warehouse_id,
+          material_id: item.material_id,
+          uom: item.uom,
+          in_qty: 0,
+          out_qty: item.issue_qty || 0,
+          unit_cost: item.unit_cost || 0,
+          amount: item.amount || 0,
+          balance_qty: -(item.issue_qty || 0),
+          remarks: `Issue to batch ${data.production_batch || ''}`,
+          created_by: updatedBy,
+        });
       }
 
-      const issue_no = data.issue_no || current?.issue_no || null;
       await replaceReferenceTransactions(conn, 'material_issue', id, items.map((item) => ({
         transaction_date: data.issue_date,
         transaction_type: 'Issue',
