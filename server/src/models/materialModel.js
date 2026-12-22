@@ -243,6 +243,23 @@ export async function remove(id) {
   return result.affectedRows > 0;
 }
 
+// Bulk delete: applies the same "in use" check as remove(). Materials that are
+// referenced elsewhere are skipped and reported back instead of being deleted.
+export async function bulkRemove(ids) {
+  const deleted = [];
+  const blocked = [];
+  for (const id of ids) {
+    const refCheck = await checkReferences(id);
+    if (refCheck.hasReferences) {
+      blocked.push({ id, table: refCheck.table });
+      continue;
+    }
+    const [result] = await pool.query('DELETE FROM materials WHERE id = ?', [id]);
+    if (result.affectedRows > 0) deleted.push(id);
+  }
+  return { deleted, blocked };
+}
+
 export async function getDropdown() {
   const [rows] = await pool.query(
     `SELECT m.id, m.code, m.name, m.uom, m.type, m.category, m.group_id,

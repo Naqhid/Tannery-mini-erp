@@ -64,6 +64,24 @@ export async function remove(req, res, next) {
   }
 }
 
+export async function bulkRemove(req, res, next) {
+  try {
+    const ids = Array.isArray(req.body?.ids)
+      ? req.body.ids.map(Number).filter(n => Number.isInteger(n) && n > 0)
+      : [];
+    if (!ids.length) return res.status(400).json({ error: 'No materials selected' });
+    const { deleted, blocked } = await model.bulkRemove(ids);
+    if (!deleted.length && blocked.length) {
+      const tables = [...new Set(blocked.map(b => b.table))].join(', ');
+      return res.status(400).json({ error: `Cannot delete: selected material(s) are in use (${tables}).` });
+    }
+    const message = blocked.length
+      ? `${deleted.length} material(s) deleted. ${blocked.length} skipped because they are in use.`
+      : `${deleted.length} material(s) deleted successfully!`;
+    res.json({ data: { deleted, blocked }, message });
+  } catch (err) { next(err); }
+}
+
 export async function dropdown(_req, res, next) {
   try {
     const rows = await model.getDropdown();

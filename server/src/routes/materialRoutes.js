@@ -12,6 +12,7 @@ router.get('/', ctrl.list);
 router.get('/:id/cost', validateId, ctrl.latestCost);
 router.get('/:id', validateId, ctrl.getOne);
 router.post('/', requireWriteAccess, ctrl.create);
+router.post('/bulk-delete', requireWriteAccess, ctrl.bulkRemove);
 router.put('/:id', validateId, requireWriteAccess, ctrl.update);
 router.delete('/:id', validateId, requireWriteAccess, ctrl.remove);
 router.post('/:id/attachment', validateId, requireWriteAccess, ctrl.upload.single('file'), ctrl.uploadAttachment);
