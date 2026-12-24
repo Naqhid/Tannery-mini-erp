@@ -32,6 +32,23 @@ export function generateRefreshToken(user) {
   return jwt.sign(payload, REFRESH_SECRET, { expiresIn: REFRESH_EXPIRES_IN });
 }
 
+// Short-lived token issued after the password step when 2FA is required. It is
+// signed with a different secret so it can never pass authMiddleware.
+const TWO_FA_PENDING_SECRET = `${JWT_SECRET}:2fa-pending`;
+
+export function generateTwoFactorToken(userId) {
+  return jwt.sign({ id: userId, purpose: '2fa' }, TWO_FA_PENDING_SECRET, { expiresIn: '5m' });
+}
+
+export function verifyTwoFactorToken(token) {
+  try {
+    const d = jwt.verify(token, TWO_FA_PENDING_SECRET);
+    return d.purpose === '2fa' ? d : null;
+  } catch {
+    return null;
+  }
+}
+
 export function verifyToken(token) {
   try {
     return jwt.verify(token, JWT_SECRET);

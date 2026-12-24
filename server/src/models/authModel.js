@@ -4,7 +4,7 @@ import { hashPassword, comparePassword, generateToken } from '../middleware/auth
 export async function authenticateUser(username, password) {
   const [rows] = await pool.query(
     `SELECT u.id, u.username, u.password_hash, u.full_name, u.email, u.role_id, u.company_id, u.business_unit_id, u.status,
-       r.code AS role_code, r.access_level
+       u.totp_enabled, r.code AS role_code, r.access_level
      FROM users u
      LEFT JOIN roles r ON u.role_id = r.id
      WHERE u.username = ?`,
@@ -35,6 +35,30 @@ export async function authenticateUser(username, password) {
     return { success: false, error: 'Invalid password' };
   }
 
+  // Password is correct. If 2FA is on, the caller must finish the login with
+  // a verified authenticator code; no real tokens are issued here.
+  if (user.totp_enabled) {
+    return { success: true, requires2fa: true, userId: user.id };
+  }
+
+  return buildLoginResult(user);
+}
+
+// Issue the real session for a user row (used after password-only login and
+// after a successful 2FA verification).
+export async function completeLoginById(userId) {
+  const [rows] = await pool.query(
+    `SELECT u.id, u.username, u.full_name, u.email, u.role_id, u.company_id, u.business_unit_id, u.status,
+       r.code AS role_code, r.access_level
+     FROM users u LEFT JOIN roles r ON u.role_id = r.id WHERE u.id = ?`,
+    [userId]
+  );
+  const user = rows[0];
+  if (!user || user.status !== 'Active') return { success: false, error: 'User account is inactive' };
+  return buildLoginResult(user);
+}
+
+async function buildLoginResult(user) {
   // Update last login
   await pool.query('UPDATE users SET last_login = CURRENT_TIMESTAMP WHERE id = ?', [user.id]);
 
@@ -67,7 +91,7 @@ export async function authenticateUser(username, password) {
 
 export async function getUserById(id) {
   const [rows] = await pool.query(
-    'SELECT id, username, full_name, email, role_id, company_id, business_unit_id, status, last_login, created_at FROM users WHERE id = ?',
+    'SELECT id, username, full_name, email, role_id, company_id, business_unit_id, status, last_login, created_at, totp_enabled FROM users WHERE id = ?',
     [id]
   );
   return rows[0] || null;

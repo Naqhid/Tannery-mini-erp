@@ -12,6 +12,7 @@ interface User {
   company_id: number;
   business_unit_id: number;
   menu_access?: string[];
+  totp_enabled?: number | boolean;
 }
 
 interface AuthContextType {
@@ -19,7 +20,8 @@ interface AuthContextType {
   token: string | null;
   isAuthenticated: boolean;
   loading: boolean;
-  login: (username: string, password: string) => Promise<{ success: boolean; error?: string }>;
+  login: (username: string, password: string) => Promise<{ success: boolean; error?: string; requires2fa?: boolean; twoFactorToken?: string }>;
+  verifyTwoFactor: (twoFactorToken: string, code: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
 }
 
@@ -97,7 +99,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = async (username: string, password: string) => {
     try {
-      const res = await api<{ token: string; refreshToken: string; user: User } & { error?: string }>('/auth/login', {
+      const res = await api<{ token: string; refreshToken: string; user: User; requires2fa?: boolean; twoFactorToken?: string } & { error?: string }>('/auth/login', {
         method: 'POST',
         body: JSON.stringify({ username, password }),
       });
@@ -106,16 +108,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { success: false, error: res.error };
       }
 
-      localStorage.setItem(TOKEN_KEY, res.token);
-      localStorage.setItem(REFRESH_TOKEN_KEY, res.refreshToken);
-      localStorage.setItem(USER_KEY, JSON.stringify(res.user));
-      setToken(res.token);
-      setUser(res.user);
+      if (res.requires2fa) {
+        return { success: false, requires2fa: true, twoFactorToken: res.twoFactorToken };
+      }
 
+      storeSession(res);
       return { success: true };
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : 'Login failed';
       return { success: false, error: errorMessage };
+    }
+  };
+
+  const storeSession = (res: { token: string; refreshToken: string; user: User }) => {
+    localStorage.setItem(TOKEN_KEY, res.token);
+    localStorage.setItem(REFRESH_TOKEN_KEY, res.refreshToken);
+    localStorage.setItem(USER_KEY, JSON.stringify(res.user));
+    setToken(res.token);
+    setUser(res.user);
+  };
+
+  const verifyTwoFactor = async (twoFactorToken: string, code: string) => {
+    try {
+      const res = await api<{ token: string; refreshToken: string; user: User }>('/auth/2fa/verify', {
+        method: 'POST',
+        body: JSON.stringify({ twoFactorToken, code }),
+      });
+      storeSession(res);
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: err instanceof Error ? err.message : 'Verification failed' };
     }
   };
 
@@ -135,6 +157,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isAuthenticated: !!token && !!user,
         loading,
         login,
+        verifyTwoFactor,
         logout,
       }}
     >
@@ -153,6 +176,7 @@ export function useAuth() {
       isAuthenticated: false,
       loading: false,
       login: async () => ({ success: false, error: 'Auth not initialized' }),
+      verifyTwoFactor: async () => ({ success: false, error: 'Auth not initialized' }),
       logout: () => {},
     };
   }

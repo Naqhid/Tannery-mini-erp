@@ -9,7 +9,9 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const { login } = useAuth();
+  const [twoFactorToken, setTwoFactorToken] = useState<string | null>(null);
+  const [code, setCode] = useState('');
+  const { login, verifyTwoFactor } = useAuth();
   const navigate = useNavigate();
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -18,8 +20,20 @@ export default function Login() {
     setLoading(true);
 
     try {
+      if (twoFactorToken) {
+        const r = await verifyTwoFactor(twoFactorToken, code);
+        if (r.success) navigate('/dashboard');
+        else {
+          setError(r.error || 'Verification failed');
+          if (r.error?.includes('expired')) { setTwoFactorToken(null); setPassword(''); }
+          setCode('');
+        }
+        return;
+      }
       const result = await login(username, password);
-      if (result.success) {
+      if (result.requires2fa && result.twoFactorToken) {
+        setTwoFactorToken(result.twoFactorToken);
+      } else if (result.success) {
         navigate('/dashboard');
       } else {
         setError(result.error || 'Login failed');
@@ -69,6 +83,28 @@ export default function Login() {
           )}
 
           <form onSubmit={handleSubmit} className="space-y-5">
+            {twoFactorToken ? (
+              <div>
+                <label className="block text-xs font-semibold text-white mb-2 uppercase tracking-wider">
+                  Authenticator Code
+                </label>
+                <input
+                  type="text"
+                  inputMode="text"
+                  autoComplete="one-time-code"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  className="w-full px-4 py-3.5 bg-white/[0.06] border border-white/[0.08] rounded-xl text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-blue-500/40 text-center text-xl tracking-[0.4em]"
+                  placeholder="000000"
+                  required
+                  autoFocus
+                />
+                <p className="text-white/70 text-xs mt-2">Enter the 6-digit code from your authenticator app, or a backup code.</p>
+                <button type="button" onClick={() => { setTwoFactorToken(null); setCode(''); setError(''); }} className="text-xs text-blue-300 mt-2 underline">
+                  Back to sign in
+                </button>
+              </div>
+            ) : (<>
             <div>
               <label className="block text-xs font-semibold text-white mb-2 uppercase tracking-wider">
                 Username
@@ -110,6 +146,7 @@ export default function Login() {
                 </button>
               </div>
             </div>
+            </>)}
 
             <button
               type="submit"

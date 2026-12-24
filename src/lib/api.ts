@@ -89,7 +89,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 
   if (res.status === 401) {
     // Don't try refresh for login/refresh endpoints
-    if (path.includes('/auth/login') || path.includes('/auth/refresh')) {
+    if (path.includes('/auth/login') || path.includes('/auth/refresh') || path.includes('/auth/2fa/verify')) {
       const body = await res.json().catch(() => ({}));
       throw new Error(body.error || 'Authentication failed');
     }

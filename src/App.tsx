@@ -49,6 +49,7 @@ import SalesOrder from './pages/SalesOrder';
 import SalesOrderDetail from './pages/SalesOrderDetail';
 // Settings Pages
 import UsersPage from './pages/UsersPage';
+import Security from './pages/Security';
 import UserFormPage from './pages/UserForm';
 import Roles from './pages/Roles';
 import RoleForm from './pages/RoleForm';
@@ -276,6 +277,7 @@ function App() {
             <Route path="inventory-reports" element={<Navigate to="/reports/inventory" replace />} />
             <Route path="cost-analysis" element={<Navigate to="/reports/stage-costing" replace />} />
             {/* Settings */}
+            <Route path="security" element={<Security />} />
             <Route path="users" element={<UsersPage />} />
             <Route path="users/new" element={<UserFormPage />} />
             <Route path="users/:id" element={<UserFormPage />} />
