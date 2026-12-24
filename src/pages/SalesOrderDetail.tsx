@@ -194,6 +194,7 @@ export default function SalesOrderDetail() {
   const fetchOrder = useCallback(async () => {
     if (isNew) return;
     try {
+      savedSnapshot.current = null;
       setLoading(true);
       const res = await api<{ data: SalesOrderFull }>(`/sales-orders/${id}`);
       const d = res.data;
@@ -239,6 +240,82 @@ export default function SalesOrderDetail() {
   }, [isNew]);
 
   useEffect(() => { fetchCustomers(); fetchProducts(); fetchColors(); fetchOrder(); fetchNextOrderNo(); }, [fetchCustomers, fetchProducts, fetchColors, fetchOrder, fetchNextOrderNo]);
+
+  // ---- Auto save ----
+  // New order: kept in the browser until the minimum required fields exist, then
+  // created on the server and the page switches to that order. Existing order:
+  // edits are saved to the server shortly after the user stops typing.
+  const NEW_ORDER_DRAFT_KEY = 'sales-order-new-draft-v1';
+  const [draftReady, setDraftReady] = useState(false);
+  const [autoSaveStatus, setAutoSaveStatus] = useState('');
+  const autoSaveInFlight = useRef(false);
+  const savedSnapshot = useRef<string | null>(null);
+
+  const snapshotOf = (o: SalesOrderFull) => JSON.stringify({ ...o, items: o.items.map(({ _key, ...rest }) => rest) });
+
+  useEffect(() => {
+    if (!isNew) { setDraftReady(true); return; }
+    try {
+      const raw = localStorage.getItem(NEW_ORDER_DRAFT_KEY);
+      if (raw) {
+        const saved = JSON.parse(raw);
+        if (saved?.order && Array.isArray(saved.order.items)) {
+          const { order_no: _no, ...rest } = saved.order as SalesOrderFull;
+          setOrder(prev => ({
+            ...prev, ...rest,
+            items: rest.items.map(i => ({ ...i, _key: String(Math.random()) })),
+          }));
+          setAutoSaveStatus('Unsaved draft restored');
+        }
+      }
+    } catch { localStorage.removeItem(NEW_ORDER_DRAFT_KEY); }
+    finally { setDraftReady(true); }
+  }, [isNew]);
+
+  useEffect(() => {
+    if (loading || !draftReady) return;
+    const timeStr = () => new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+
+    if (isNew) {
+      const hasWork = Boolean(order.customer_id || order.items.length || order.customer_po_no || order.remarks);
+      if (!hasWork) { localStorage.removeItem(NEW_ORDER_DRAFT_KEY); return; }
+      try { localStorage.setItem(NEW_ORDER_DRAFT_KEY, JSON.stringify({ order, saved_at: new Date().toISOString() })); } catch { /* storage full */ }
+    } else {
+      if (savedSnapshot.current === null) { savedSnapshot.current = snapshotOf(order); return; }
+      if (savedSnapshot.current === snapshotOf(order)) return;
+    }
+
+    // Only send to the server once the order is valid.
+    const valid = Boolean(order.customer_id && order.order_date)
+      && order.items.every(i => i.delivery_date)
+      && !(order.delivery_date && order.delivery_date < order.order_date)
+      && order.items.every(i => !i.delivery_date || i.delivery_date >= order.order_date);
+    if (!valid) { setAutoSaveStatus(isNew ? 'Draft kept in browser' : 'Not auto-saved - complete required fields'); return; }
+
+    const timer = setTimeout(async () => {
+      if (autoSaveInFlight.current) return;
+      autoSaveInFlight.current = true;
+      setAutoSaveStatus('Saving...');
+      try {
+        const payload: any = { ...order, items: order.items.map(({ _key, ...rest }) => rest) };
+        if (isNew) {
+          delete payload.order_no;
+          const res = await api<any>('/sales-orders', { method: 'POST', body: JSON.stringify(payload) });
+          localStorage.removeItem(NEW_ORDER_DRAFT_KEY);
+          toast.success('Sales order auto-saved');
+          navigate(`/sales-orders/${res.data.id}`, { replace: true });
+        } else {
+          await api(`/sales-orders/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
+          savedSnapshot.current = snapshotOf(order);
+          setAutoSaveStatus(`Auto-saved at ${timeStr()}`);
+        }
+      } catch {
+        setAutoSaveStatus('Auto-save failed' + (isNew ? ' - draft kept in browser' : ''));
+      } finally { autoSaveInFlight.current = false; }
+    }, 2000);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [order, isNew, id, loading, draftReady]);
 
   const updateField = (field: keyof SalesOrderFull, value: any) => {
     setOrder(prev => {
@@ -382,6 +459,7 @@ export default function SalesOrderDetail() {
         // Let the backend generate a fresh order number to avoid duplicates
         delete (payload as any).order_no;
         const res = await api<any>('/sales-orders', { method: 'POST', body: JSON.stringify(payload) });
+        localStorage.removeItem(NEW_ORDER_DRAFT_KEY);
         toast.success(res.message || 'Sales order created!');
         navigate('/sales-orders');
       } else {
@@ -589,6 +667,7 @@ export default function SalesOrderDetail() {
                 <span>›</span>
                 <button onClick={() => navigate('/sales-orders')} className="hover:text-blue-600 transition-colors">Sales Orders</button>
                 {order.order_no && <><span>›</span><span className="text-gray-600 font-semibold">{order.order_no}</span></>}
+                {autoSaveStatus && <span className={`ml-3 text-[11px] font-medium ${autoSaveStatus.includes('fail') || autoSaveStatus.startsWith('Not') ? 'text-rose-600' : 'text-emerald-600'}`}>{autoSaveStatus}</span>}
               </nav>
             </div>
           </div>
