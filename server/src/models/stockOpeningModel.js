@@ -20,7 +20,7 @@ export async function getAll({ search, status, warehouse_id, page = 1, limit = 1
   const [rows] = await pool.query(
     `SELECT soe.id, soe.entry_no, soe.entry_date, soe.opening_date, soe.financial_year,
        soe.warehouse_id, soe.reference_no, soe.costing_method, soe.remarks,
-       soe.total_amount, soe.status, soe.created_at,
+       soe.total_amount, soe.status, soe.created_at, soe.updated_at, soe.created_by, soe.updated_by,
        w.name AS warehouse_name, w.code AS warehouse_code
      FROM stock_opening_entries soe
      LEFT JOIN warehouses w ON soe.warehouse_id = w.id

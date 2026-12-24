@@ -115,7 +115,7 @@ export default function TransactionListPage({
   // "Created By" / "Updated By" are added to the desktop table automatically
   // whenever the API returns the user names (see server auditNames middleware).
   const displayColumns: Column[] = [...columns];
-  const hasName = (field: string) => data.some((r) => r && r[field] != null);
+  const hasName = (field: string) => data.some((r) => r && field in r);
   const addAudit = (key: string, header: string) => {
     if (displayColumns.some((c) => c.key === key) || !data.some((r) => r && key in r)) return;
     displayColumns.push({

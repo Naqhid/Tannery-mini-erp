@@ -19,7 +19,7 @@ export async function getAll({ search, status, page = 1, limit = 10, sortBy, sor
   const [rows] = await pool.query(
     `SELECT st.id, st.transfer_no, st.transfer_date, st.from_warehouse_id, st.to_warehouse_id,
        st.reference_no, st.reference_date, st.transporter, st.delivery_challan_no,
-       st.total_qty, st.total_amount, st.status, st.created_at,
+       st.total_qty, st.total_amount, st.status, st.created_at, st.updated_at, st.created_by, st.updated_by,
        fw.name AS from_warehouse_name, fw.code AS from_warehouse_code,
        tw.name AS to_warehouse_name, tw.code AS to_warehouse_code
      FROM stock_transfers st

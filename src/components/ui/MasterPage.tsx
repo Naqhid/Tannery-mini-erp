@@ -105,7 +105,7 @@ export default function MasterPage({
   // Add "Created By" / "Updated By" when the API returns the user names.
   const displayColumns: Column[] = [...columns];
   for (const [key, header] of [['created_by_name', 'Created By'], ['updated_by_name', 'Updated By']] as const) {
-    if (!displayColumns.some((c) => c.key === key) && data.some((r) => r && r[key] != null)) {
+    if (!displayColumns.some((c) => c.key === key) && data.some((r) => r && key in r)) {
       displayColumns.push({ key, header, sortable: false, render: (row: any) => <span className="text-xs text-gray-600">{row[key] || '—'}</span> });
     }
   }

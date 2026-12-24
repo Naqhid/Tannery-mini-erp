@@ -1,7 +1,7 @@
 import React from 'react';
 
 export function hasAuditNames(rows: any[]): boolean {
-  return Array.isArray(rows) && rows.some(r => r && (r.created_by_name != null || r.updated_by_name != null));
+  return Array.isArray(rows) && rows.some(r => r && ('created_by_name' in r || 'updated_by_name' in r));
 }
 
 export function AuditTh({ show, className = '' }: { show: boolean; className?: string }) {
