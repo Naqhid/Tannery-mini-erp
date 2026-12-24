@@ -159,7 +159,7 @@ export async function generateQr(req, res, next) {
     const values = [];
     for (let i = 1; i <= lot.qty; i++) values.push([`${prefix}-${String(i).padStart(3, '0')}`, lot.id, lot.per_piece_kg]);
     await conn.query('INSERT INTO rmw_pieces (piece_code, lot_id, per_piece_kg) VALUES ?', [values]);
-    await conn.query('UPDATE rmw_lots SET qr_generated = 1, qr_generated_at = NOW() WHERE id = ?', [lot.id]);
+    await conn.query('UPDATE rmw_lots SET qr_generated = 1, qr_generated_at = NOW(), updated_by = ? WHERE id = ?', [req.user?.id || null, lot.id]);
     await conn.commit();
     res.json({ message: `${lot.qty} QR codes generated`, data: { count: lot.qty } });
   } catch (err) {
@@ -357,7 +357,7 @@ export async function confirmDispatch(req, res, next) {
     );
     if (pending > 0) { await conn.rollback(); return fail(res, 400, `${pending} leather(s) still pending pick`); }
     await conn.query(`UPDATE rmw_pieces SET status = 'Dispatched', dispatched = 1 WHERE pick_list_id = ?`, [pl.id]);
-    await conn.query(`UPDATE rmw_pick_lists SET status = 'Dispatched', dispatched_at = NOW() WHERE id = ?`, [pl.id]);
+    await conn.query(`UPDATE rmw_pick_lists SET status = 'Dispatched', dispatched_at = NOW(), updated_by = ? WHERE id = ?`, [req.user?.id || null, pl.id]);
     await conn.commit();
     res.json({ message: 'Dispatch confirmed' });
   } catch (err) {

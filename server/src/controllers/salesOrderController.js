@@ -251,7 +251,7 @@ export async function deleteDelivery(req, res, next) {
 // --- Payment Receipt Update ---
 export async function updateReceipt(req, res, next) {
   try {
-    const ok = await model.updateReceipt(req.params.receiptId, req.body);
+    const ok = await model.updateReceipt(req.params.receiptId, req.body, req.user?.id || null);
     if (!ok) return res.status(404).json({ error: 'Receipt not found' });
     res.json({ data: { id: req.params.receiptId }, message: 'Receipt updated successfully!' });
   } catch (err) { next(err); }
@@ -268,7 +268,7 @@ export async function createInvoice(req, res, next) {
 
 export async function updateInvoice(req, res, next) {
   try {
-    const ok = await model.updateInvoice(req.params.invoiceId, req.body);
+    const ok = await model.updateInvoice(req.params.invoiceId, req.body, req.user?.id || null);
     if (!ok) return res.status(404).json({ error: 'Invoice not found' });
     res.json({ data: { id: req.params.invoiceId }, message: 'Invoice updated successfully!' });
   } catch (err) { next(err); }

@@ -575,7 +575,7 @@ export async function deleteDelivery(dnId) {
 }
 
 // ---- Update Payment Receipt ----
-export async function updateReceipt(receiptId, data) {
+export async function updateReceipt(receiptId, data, updatedBy = null) {
   const updates = [];
   const values = [];
   if (data.receipt_date !== undefined) { updates.push('receipt_date = ?'); values.push(data.receipt_date); }
@@ -583,6 +583,7 @@ export async function updateReceipt(receiptId, data) {
   if (data.amount !== undefined) { updates.push('amount = ?'); values.push(data.amount); }
   if (data.remarks !== undefined) { updates.push('remarks = ?'); values.push(data.remarks); }
   if (updates.length === 0) return true;
+  if (updatedBy !== null) { updates.push('updated_by = ?'); values.push(updatedBy); }
   values.push(receiptId);
   const [result] = await pool.query(`UPDATE payment_receipts SET ${updates.join(', ')} WHERE id = ?`, values);
   return result.affectedRows > 0;
@@ -615,7 +616,7 @@ export async function createInvoice(orderId, data, createdBy = null) {
   return { id: result.insertId, invoice_no };
 }
 
-export async function updateInvoice(invoiceId, data) {
+export async function updateInvoice(invoiceId, data, updatedBy = null) {
   const updates = [];
   const values = [];
   if (data.invoice_date !== undefined) { updates.push('invoice_date = ?'); values.push(data.invoice_date); }
@@ -625,6 +626,7 @@ export async function updateInvoice(invoiceId, data) {
   if (data.status !== undefined) { updates.push('status = ?'); values.push(data.status); }
   if (data.due_date !== undefined) { updates.push('due_date = ?'); values.push(data.due_date); }
   if (updates.length === 0) return true;
+  if (updatedBy !== null) { updates.push('updated_by = ?'); values.push(updatedBy); }
   values.push(invoiceId);
   const [result] = await pool.query(`UPDATE invoices SET ${updates.join(', ')} WHERE id = ?`, values);
   return result.affectedRows > 0;
