@@ -91,7 +91,9 @@ async function buildLoginResult(user) {
 
 export async function getUserById(id) {
   const [rows] = await pool.query(
-    'SELECT id, username, full_name, email, role_id, company_id, business_unit_id, status, last_login, created_at, totp_enabled FROM users WHERE id = ?',
+    `SELECT u.id, u.username, u.full_name, u.email, u.role_id, u.company_id, u.business_unit_id, u.status, u.last_login, u.created_at, u.totp_enabled,
+       r.code AS role_code, r.access_level
+     FROM users u LEFT JOIN roles r ON u.role_id = r.id WHERE u.id = ?`,
     [id]
   );
   return rows[0] || null;
@@ -173,7 +175,7 @@ export async function listUsers({ search, status, page, limit, sortBy, sortOrder
 
   const offset = (page - 1) * limit;
   const [rows] = await pool.query(
-    `SELECT id, username, full_name, email, role_id, company_id, business_unit_id, status, last_login, created_at FROM users WHERE ${where} ORDER BY ${column} ${order} LIMIT ? OFFSET ?`,
+    `SELECT id, username, full_name, email, role_id, company_id, business_unit_id, status, last_login, created_at, totp_enabled FROM users WHERE ${where} ORDER BY ${column} ${order} LIMIT ? OFFSET ?`,
     [...params, limit, offset]
   );
   const [[{ total }]] = await pool.query(

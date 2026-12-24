@@ -120,6 +120,13 @@ export function requireRole(...allowedRoles) {
   };
 }
 
+export function requireAdmin(req, res, next) {
+  if (req.user?.role_code !== 'ADMIN') {
+    return res.status(403).json({ error: 'Only an administrator can manage two-factor authentication.' });
+  }
+  next();
+}
+
 export function requireWriteAccess(req, res, next) {
   if (!req.user) {
     return res.status(401).json({ error: 'Authentication required.' });

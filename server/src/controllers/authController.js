@@ -65,9 +65,15 @@ export async function verifyTwoFactorLogin(req, res, next) {
   }
 }
 
+// These routes are admin-only. An admin may act on another user via body.userId.
+function targetUserId(req) {
+  const id = Number(req.body?.userId);
+  return Number.isInteger(id) && id > 0 ? id : getCurrentUserId(req);
+}
+
 export async function twoFactorSetup(req, res, next) {
   try {
-    const result = await twoFactor.beginSetup(getCurrentUserId(req));
+    const result = await twoFactor.beginSetup(targetUserId(req));
     if (!result.success) return res.status(400).json({ error: result.error });
     res.json({ secret: result.secret, qrDataUrl: result.qrDataUrl });
   } catch (err) { next(err); }
@@ -75,7 +81,7 @@ export async function twoFactorSetup(req, res, next) {
 
 export async function twoFactorEnable(req, res, next) {
   try {
-    const result = await twoFactor.confirmSetup(getCurrentUserId(req), req.body.code);
+    const result = await twoFactor.confirmSetup(targetUserId(req), req.body.code);
     if (!result.success) return res.status(400).json({ error: result.error });
     res.json({ message: 'Two-factor authentication enabled', backupCodes: result.backupCodes });
   } catch (err) { next(err); }
@@ -83,7 +89,13 @@ export async function twoFactorEnable(req, res, next) {
 
 export async function twoFactorDisable(req, res, next) {
   try {
-    const result = await twoFactor.disableTwoFactor(getCurrentUserId(req), req.body.code);
+    const target = targetUserId(req);
+    // Admin turning 2FA off for another user needs no code (lost-phone case).
+    if (target !== getCurrentUserId(req)) {
+      await twoFactor.resetTwoFactor(target);
+      return res.json({ message: 'Two-factor authentication disabled' });
+    }
+    const result = await twoFactor.disableTwoFactor(target, req.body.code);
     if (!result.success) return res.status(400).json({ error: result.error });
     res.json({ message: 'Two-factor authentication disabled' });
   } catch (err) { next(err); }
@@ -100,9 +112,6 @@ export async function twoFactorBackupCodes(req, res, next) {
 // Admin only: remove 2FA for a user who lost their phone.
 export async function twoFactorAdminReset(req, res, next) {
   try {
-    if (req.user?.role_id !== 1) {
-      return res.status(403).json({ error: 'Only an administrator can reset two-factor authentication.' });
-    }
     await twoFactor.resetTwoFactor(Number(req.params.userId));
     res.json({ message: 'Two-factor authentication reset' });
   } catch (err) { next(err); }

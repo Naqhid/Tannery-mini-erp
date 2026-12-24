@@ -1,10 +1,17 @@
 import { useState } from 'react';
+import { Navigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { ShieldCheck, ShieldOff } from 'lucide-react';
 import api from '../lib/api';
 import { useAuth } from '../lib/authContext';
 
 export default function Security() {
+  const { user } = useAuth();
+  if (user && user.role_code !== 'ADMIN') return <Navigate to="/dashboard" replace />;
+  return <SecurityContent />;
+}
+
+function SecurityContent() {
   const { user } = useAuth();
   const [enabled, setEnabled] = useState(Boolean(user?.totp_enabled));
   const [setup, setSetup] = useState<{ secret: string; qrDataUrl: string } | null>(null);

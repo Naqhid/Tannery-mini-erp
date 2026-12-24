@@ -273,12 +273,14 @@ export default function Layout() {
                     <p className="text-sm font-medium text-gray-800">{user?.full_name}</p>
                     <p className="text-[11px] text-gray-400">{user?.username}</p>
                   </div>
-                  <button
-                    onClick={() => { setShowUserMenu(false); navigate('/security'); }}
-                    className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
-                  >
-                    Security (2FA)
-                  </button>
+                  {user?.role_code === 'ADMIN' && (
+                    <button
+                      onClick={() => { setShowUserMenu(false); navigate('/security'); }}
+                      className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
+                    >
+                      Security (2FA)
+                    </button>
+                  )}
                   <button
                     onClick={() => { setShowUserMenu(false); logout(); navigate('/login'); }}
                     className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 transition-colors"
