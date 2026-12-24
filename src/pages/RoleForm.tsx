@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { Save, X, ArrowLeft, Shield, ChevronDown, ChevronRight } from 'lucide-react';
 import Input from '../components/ui/Input';
+import AuditInfo from '../components/ui/AuditInfo';
 import Select from '../components/ui/Select';
 import api from '../lib/api';
 import { menuItems } from '../components/Sidebar';
@@ -163,6 +164,7 @@ export default function RoleForm() {
           </div>
         </div>
       </div>
+      {!isNew && <AuditInfo record={role as any} />}
 
       {/* Section 1: Role Details */}
       <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6">

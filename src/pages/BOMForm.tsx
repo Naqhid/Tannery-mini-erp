@@ -6,6 +6,7 @@ import {
   Paperclip, MessageSquare,
 } from 'lucide-react';
 import Input from '../components/ui/Input';
+import AuditInfo from '../components/ui/AuditInfo';
 import Select from '../components/ui/Select';
 import SearchableSelect from '../components/ui/SearchableSelect';
 import { useDropdowns } from '../lib/useDropdowns';
@@ -366,6 +367,7 @@ export default function BOMForm() {
           </button>
         </div>
       </div>
+      {!isNew && <AuditInfo record={formData as any} />}
 
       {/* BOM Header */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

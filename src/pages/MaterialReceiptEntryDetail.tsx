@@ -6,6 +6,7 @@ import Input from '../components/ui/Input';
 import Select from '../components/ui/Select';
 import SearchableSelect from '../components/ui/SearchableSelect';
 import DualDateInput from '../components/ui/DualDateInput';
+import AuditInfo from '../components/ui/AuditInfo';
 import api from '../lib/api';
 
 interface Warehouse { id: number; code: string; name: string; warehouse_type?: string; }
@@ -617,6 +618,7 @@ export default function MaterialReceiptEntryDetail() {
           </div>
         </div>
       </div>
+      {!isNew && <AuditInfo record={receipt as any} />}
 
       {/* Section 1: Receipt Details */}
       <div className="bg-white rounded-2xl border border-gray-200 shadow-lg p-6">

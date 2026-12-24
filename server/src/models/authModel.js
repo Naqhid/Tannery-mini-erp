@@ -91,7 +91,7 @@ async function buildLoginResult(user) {
 
 export async function getUserById(id) {
   const [rows] = await pool.query(
-    `SELECT u.id, u.username, u.full_name, u.email, u.role_id, u.company_id, u.business_unit_id, u.status, u.last_login, u.created_at, u.totp_enabled,
+    `SELECT u.id, u.username, u.full_name, u.email, u.role_id, u.company_id, u.business_unit_id, u.status, u.last_login, u.created_at, u.updated_at, u.created_by, u.updated_by, u.totp_enabled,
        r.code AS role_code, r.access_level
      FROM users u LEFT JOIN roles r ON u.role_id = r.id WHERE u.id = ?`,
     [id]

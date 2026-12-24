@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { Save, ArrowLeft, Users, RotateCcw } from 'lucide-react';
 import Input from '../components/ui/Input';
+import AuditInfo from '../components/ui/AuditInfo';
 import Select from '../components/ui/Select';
 import api from '../lib/api';
 
@@ -33,6 +34,7 @@ export default function UserFormPage() {
   const isNew = !id || id === 'new';
 
   const [form, setForm] = useState<UserForm>(emptyForm);
+  const [audit, setAudit] = useState<any>(null);
   const [loading, setLoading] = useState(!isNew);
   const [saving, setSaving] = useState(false);
   const [roles, setRoles] = useState<Role[]>([]);
@@ -51,6 +53,7 @@ export default function UserFormPage() {
       setLoading(true);
       const res = await api<{ data: any }>(`/users/${id}`);
       const user = res.data;
+      setAudit({ created_by_name: user.created_by_name, created_at: user.created_at, updated_by_name: user.updated_by_name, updated_at: user.updated_at });
       setForm({
         username: user.username || '',
         password: '',
@@ -125,6 +128,7 @@ export default function UserFormPage() {
           </div>
         </div>
       </div>
+      {!isNew && <AuditInfo record={audit} />}
 
       {/* Section 1: Account Information */}
       <div className="bg-white rounded-2xl border border-gray-200 shadow-lg p-6">

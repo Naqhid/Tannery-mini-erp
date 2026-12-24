@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { Save, ArrowLeft, Building2 } from 'lucide-react';
 import Input from '../components/ui/Input';
+import AuditInfo from '../components/ui/AuditInfo';
 import api from '../lib/api';
 
 export default function DepartmentMasterForm() {
@@ -11,6 +12,7 @@ export default function DepartmentMasterForm() {
   const isNew = !id || id === 'new';
 
   const [form, setForm] = useState({ code: '', name: '', description: '', status: 'Active' });
+  const [audit, setAudit] = useState<any>(null);
   const [loading, setLoading] = useState(!isNew);
   const [saving, setSaving] = useState(false);
 
@@ -25,6 +27,7 @@ export default function DepartmentMasterForm() {
     try {
       setLoading(true);
       const res = await api<{ data: any }>(`/departments/${id}`);
+      setAudit({ created_by_name: res.data.created_by_name, created_at: res.data.created_at, updated_by_name: res.data.updated_by_name, updated_at: res.data.updated_at });
       setForm({
         code: res.data.code || '',
         name: res.data.name || '',
@@ -92,6 +95,7 @@ export default function DepartmentMasterForm() {
           </div>
         </div>
       </div>
+      {!isNew && <AuditInfo record={audit} />}
 
       {/* Form */}
       <div className="bg-white rounded-2xl border border-gray-200 shadow-lg p-6">

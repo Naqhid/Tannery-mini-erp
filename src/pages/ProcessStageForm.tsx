@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { Save, ArrowLeft, GitBranch } from 'lucide-react';
 import Input from '../components/ui/Input';
+import AuditInfo from '../components/ui/AuditInfo';
 import SearchableSelect from '../components/ui/SearchableSelect';
 import api from '../lib/api';
 
@@ -14,6 +15,7 @@ export default function ProcessStageForm() {
   const isNew = !id || id === 'new';
 
   const [form, setForm] = useState({ code: '', name: '', seq: '', uom: '', description: '', status: 'Active' });
+  const [audit, setAudit] = useState<any>(null);
   const [uomOptions, setUomOptions] = useState<UomOption[]>([]);
   const [loading, setLoading] = useState(!isNew);
   const [saving, setSaving] = useState(false);
@@ -38,6 +40,7 @@ export default function ProcessStageForm() {
     try {
       setLoading(true);
       const res = await api<{ data: any }>(`/process-stages/${id}`);
+      setAudit({ created_by_name: res.data.created_by_name, created_at: res.data.created_at, updated_by_name: res.data.updated_by_name, updated_at: res.data.updated_at });
       setForm({ code: res.data.code || '', name: res.data.name || '', seq: String(res.data.seq || ''), uom: res.data.uom || '', description: res.data.description || '', status: res.data.status || 'Active' });
     } catch { toast.error('Failed to load'); navigate('/process-stage'); }
     finally { setLoading(false); }
@@ -83,6 +86,7 @@ export default function ProcessStageForm() {
           </div>
         </div>
       </div>
+      {!isNew && <AuditInfo record={audit} />}
 
       {/* Form */}
       <div className="bg-white rounded-2xl border border-gray-200 shadow-lg p-6">

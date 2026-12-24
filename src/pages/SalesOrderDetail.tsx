@@ -10,6 +10,7 @@ import {
 import Input from '../components/ui/Input';
 import Select from '../components/ui/Select';
 import SearchableSelect from '../components/ui/SearchableSelect';
+import AuditInfo from '../components/ui/AuditInfo';
 import api, { API_BASE } from '../lib/api';
 
 // ---- Types ----
@@ -688,6 +689,8 @@ export default function SalesOrderDetail() {
           </button>
         </div>
       </div>
+
+      {!isNew && <AuditInfo record={order as any} />}
 
       {/* Main Card */}
       <div className="bg-white rounded-2xl border border-gray-200/80 shadow-sm overflow-hidden">

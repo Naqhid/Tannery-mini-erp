@@ -5,6 +5,7 @@ import { Save, X, ArrowLeft, Plus, Trash2, Factory, RotateCcw, Info, Minus, Send
 import Input from '../components/ui/Input';
 import Select from '../components/ui/Select';
 import SearchableSelect from '../components/ui/SearchableSelect';
+import AuditInfo from '../components/ui/AuditInfo';
 import api from '../lib/api';
 
 interface Warehouse { id: number; code: string; name: string; allow_negative_stock: number; }
@@ -681,6 +682,7 @@ export default function MaterialIssueToBatchDetail() {
           </div>
         </div>
       </div>
+      {!isNew && <AuditInfo record={issue as any} />}
 
       {/* Section 1: Issue Details */}
       <div className="bg-white rounded-2xl border border-gray-200 shadow-lg p-6">

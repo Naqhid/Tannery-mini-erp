@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import Button from '../components/ui/Button';
 import Input from '../components/ui/Input';
+import AuditInfo from '../components/ui/AuditInfo';
 import SearchableSelect from '../components/ui/SearchableSelect';
 import Select from '../components/ui/Select';
 import { useDropdowns } from '../lib/useDropdowns';
@@ -549,6 +550,7 @@ export default function RecipeCreationForm() {
           </div>
         )}
       </div>
+      {!isNew && <AuditInfo record={formData as any} />}
 
       {/* Section 1: Recipe Identity */}
       <div className="bg-white rounded-2xl border border-gray-200 shadow-lg p-6">

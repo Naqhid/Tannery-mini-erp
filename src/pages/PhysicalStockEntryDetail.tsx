@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import api from '../lib/api';
 import SearchableSelect from '../components/ui/SearchableSelect';
+import AuditInfo from '../components/ui/AuditInfo';
 import { usePermission } from '../lib/usePermission';
 
 interface Warehouse { id: number; code: string; name: string; }
@@ -54,6 +55,7 @@ export default function PhysicalStockEntryDetail() {
   const isNew = !id || id === 'new';
 
   const [entry, setEntry] = useState<EntryData>(emptyEntry);
+  const [audit, setAudit] = useState<any>(null);
   const [items, setItems] = useState<StockItem[]>([
     { _key: genKey(), material_id: '', material_code: '', material_name: '', uom: '', location: '', system_qty: 0, physical_qty: '', variance_qty: 0, avg_rate: 0, variance_value: 0, remarks: '' },
   ]);
@@ -89,6 +91,7 @@ export default function PhysicalStockEntryDetail() {
       setLoading(true);
       const res = await api<{ data: any }>(`/physical-stock-entries/${id}`);
       const d = res.data;
+      setAudit({ created_by_name: d.created_by_name, created_at: d.created_at, updated_by_name: d.updated_by_name, updated_at: d.updated_at });
       setEntry({
         ...emptyEntry,
         entry_no: d.entry_no || '',
@@ -268,6 +271,8 @@ export default function PhysicalStockEntryDetail() {
           )}
         </div>
       </div>
+
+      {!isNew && <AuditInfo record={audit} />}
 
       {/* Section 1: Entry Information */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">

@@ -4,6 +4,7 @@ import { toast } from 'react-toastify';
 import { Save, X, ArrowLeft } from 'lucide-react';
 import Input from '../components/ui/Input';
 import Select from '../components/ui/Select';
+import AuditInfo from '../components/ui/AuditInfo';
 import api from '../lib/api';
 
 interface FormFieldDef {
@@ -115,6 +116,7 @@ export default function MasterFormPage({ title, icon, iconColor, apiEndpoint, li
           </div>
         </div>
       </div>
+      {!isNew && <AuditInfo record={form} />}
 
       {/* Form */}
       <div className="bg-white rounded-2xl border border-gray-200 shadow-lg p-6">

@@ -5,6 +5,7 @@ import { ArrowLeft, Minus, PackageMinus, Plus, Save, Trash2, X } from 'lucide-re
 import Input from '../components/ui/Input';
 import Select from '../components/ui/Select';
 import SearchableSelect from '../components/ui/SearchableSelect';
+import AuditInfo from '../components/ui/AuditInfo';
 import api from '../lib/api';
 
 interface Warehouse { id: number; code: string; name: string; }
@@ -224,6 +225,7 @@ export default function OutboundDeliveryDetail() {
       <div className="rounded-2xl bg-gradient-to-br from-orange-500 to-rose-600 p-3 shadow-lg"><PackageMinus size={22} className="text-white" /></div>
       <div><h1 className="text-xl font-extrabold text-gray-900">{isNew ? 'New Outbound Delivery' : 'Edit Outbound Delivery'}</h1><p className="text-xs font-semibold uppercase tracking-wider text-gray-500">{form.outbound_no || 'Auto-generated'}</p></div>
     </div>
+    {!isNew && <AuditInfo record={form as any} />}
 
     <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-lg">
       <h2 className="mb-4 text-sm font-bold uppercase tracking-wide text-orange-700">1. Outbound Details</h2>

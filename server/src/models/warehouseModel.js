@@ -6,7 +6,7 @@ const LIST_FIELDS = `
   w.phone, w.email, w.store_keeper, w.cost_center, w.opening_date,
   w.total_area, w.usable_area, w.storage_condition, w.temperature_control,
   w.humidity_control, w.handling_equipment, w.material_movement_type,
-  w.allow_negative_stock, w.notes, w.remarks, w.status, w.created_at, w.updated_at,
+  w.allow_negative_stock, w.notes, w.remarks, w.status, w.created_by, w.updated_by, w.created_at, w.updated_at,
   pw.name AS parent_warehouse_name
 `;
 

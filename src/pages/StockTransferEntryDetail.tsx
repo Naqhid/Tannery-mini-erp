@@ -5,6 +5,7 @@ import { Save, X, ArrowLeft, Plus, Trash2, ArrowLeftRight, RotateCcw, Info, Minu
 import Input from '../components/ui/Input';
 import Select from '../components/ui/Select';
 import SearchableSelect from '../components/ui/SearchableSelect';
+import AuditInfo from '../components/ui/AuditInfo';
 import api from '../lib/api';
 
 interface Warehouse { id: number; code: string; name: string; allow_negative_stock: number; }
@@ -228,6 +229,7 @@ export default function StockTransferEntryDetail() {
           </div>
         </div>
       </div>
+      {!isNew && <AuditInfo record={transfer as any} />}
 
       {/* Section 1: Transfer Details */}
       <div className="bg-white rounded-2xl border border-gray-200 shadow-lg p-6">

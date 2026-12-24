@@ -4,6 +4,7 @@ import { toast } from 'react-toastify';
 import { Save, ArrowLeft, Printer, Plus, Send, Trash2 } from 'lucide-react';
 import api from '../lib/api';
 import SearchableSelect from '../components/ui/SearchableSelect';
+import AuditInfo from '../components/ui/AuditInfo';
 import { usePermission } from '../lib/usePermission';
 import Barcode128, { barcode128Svg } from '../components/Barcode128';
 
@@ -84,6 +85,7 @@ export default function ProductionPlanDetail() {
   const { canWrite, isReadOnly } = usePermission();
 
   const [plan, setPlan] = useState<PlanData>(emptyPlan);
+  const [audit, setAudit] = useState<any>(null);
   const [stages, setStages] = useState<StageItem[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [salesOrders, setSalesOrders] = useState<SalesOrder[]>([]);
@@ -147,6 +149,7 @@ export default function ProductionPlanDetail() {
       setLoading(true);
       const res = await api<{ data: any }>(`/production-plans/${id}`);
       const d = res.data;
+      setAudit({ created_by_name: d.created_by_name, created_at: d.created_at, updated_by_name: d.updated_by_name, updated_at: d.updated_at });
       setPlan({
         ...emptyPlan,
         id: d.id,
@@ -603,6 +606,8 @@ export default function ProductionPlanDetail() {
           </button>
         </div>
       </div>
+
+      {!isNew && <AuditInfo record={audit} />}
 
       {/* Plan Information */}
       <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-5">

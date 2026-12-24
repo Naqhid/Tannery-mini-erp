@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { Save, X, ArrowLeft, Package } from 'lucide-react';
 import Input from '../components/ui/Input';
+import AuditInfo from '../components/ui/AuditInfo';
 import Select from '../components/ui/Select';
 import api from '../lib/api';
 import { useDropdowns } from '../lib/useDropdowns';
@@ -209,6 +210,7 @@ export default function ProductMasterForm() {
           </div>
         </div>
       </div>
+      {!isNew && <AuditInfo record={form as any} />}
 
       {/* Section 1: Product Information */}
       <div className="bg-white rounded-2xl border border-gray-200 shadow-lg p-6">

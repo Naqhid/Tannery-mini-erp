@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import Input from '../components/ui/Input';
 import Select from '../components/ui/Select';
+import AuditInfo from '../components/ui/AuditInfo';
 import api from '../lib/api';
 
 interface Warehouse { id: number; code: string; name: string; }
@@ -209,6 +210,7 @@ export default function StockOpeningEntryDetail() {
           </div>
         </div>
       </div>
+      {!isNew && <AuditInfo record={entry as any} />}
 
       {/* Section 1: Entry Details */}
       <div className="bg-white rounded-2xl border border-gray-200 shadow-lg p-6">

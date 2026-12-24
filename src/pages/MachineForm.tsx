@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import { Save, X, ArrowLeft, Factory } from 'lucide-react';
 import Input from '../components/ui/Input';
+import AuditInfo from '../components/ui/AuditInfo';
 import Select from '../components/ui/Select';
 import api from '../lib/api';
 
@@ -125,6 +126,7 @@ export default function MachineForm() {
           </div>
         </div>
       </div>
+      {!isNew && <AuditInfo record={form as any} />}
 
       {/* Form */}
       <div className="bg-white rounded-2xl border border-gray-200 shadow-lg p-6">
