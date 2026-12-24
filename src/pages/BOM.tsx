@@ -35,6 +35,7 @@ import EmptyState from '../components/ui/EmptyState';
 import SkeletonLoader from '../components/ui/SkeletonLoader';
 import { useDebounce } from '../lib/useDebounce';
 import { usePermission } from '../lib/usePermission';
+import { AuditTh, AuditTd, hasAuditNames } from '../components/ui/AuditCells';
 import api from '../lib/api';
 
 interface BOMItemRow {
@@ -103,6 +104,7 @@ export default function BOM() {
   const { canWrite, isReadOnly } = usePermission();
   const navigate = useNavigate();
   const [boms, setBoms] = useState<BOM[]>([]);
+  const showAudit = hasAuditNames(boms);
   const [stats, setStats] = useState({ total: 0, active: 0 });
   const [loading, setLoading] = useState(true);
   const [searchInput, setSearchInput] = useState('');
@@ -593,6 +595,7 @@ export default function BOM() {
                 <th className="text-left py-3 px-4 text-[11px] font-semibold text-blue-700 uppercase tracking-wider hidden lg:table-cell cursor-pointer group select-none" onClick={() => handleSort('leather_type')}><span className="inline-flex items-center gap-1">Leather Type <SortIcon field="leather_type" /></span></th>
                 <th className="text-left py-3 px-4 text-[11px] font-semibold text-blue-600 uppercase tracking-wider hidden lg:table-cell">Thickness</th>
                 <th className="text-left py-3 px-4 text-[11px] font-semibold text-blue-700 uppercase tracking-wider cursor-pointer group select-none" onClick={() => handleSort('status')}><span className="inline-flex items-center gap-1">Status <SortIcon field="status" /></span></th>
+                <AuditTh show={showAudit} className="text-left py-3 px-4 text-[11px] font-semibold text-blue-600 uppercase tracking-wider" />
                 <th className="text-left py-3 px-4 text-[11px] font-semibold text-blue-600 uppercase tracking-wider w-[90px]">Actions</th>
               </tr>
             </thead>
@@ -639,6 +642,7 @@ export default function BOM() {
                       {b.status}
                     </span>
                   </td>
+                  <AuditTd show={showAudit} row={b} className="py-3 px-4" />
                   <td className="py-3 px-4">
                     <div className="flex items-center gap-1">
                       <button onClick={canWrite ? (e) => { e.stopPropagation(); navigate(`/bom/${b.id}`); } : undefined} disabled={isReadOnly} title={isReadOnly ? 'Read-only access' : 'Edit'} className={`p-1.5 rounded-lg transition-all ${isReadOnly ? 'text-gray-300 cursor-not-allowed' : 'text-blue-400 hover:text-blue-600 hover:bg-blue-100'}`}><Edit2 size={14} /></button>

@@ -3,6 +3,7 @@ import { toast } from 'react-toastify';
 import {
   Search, Loader2, X, Check, XCircle, FileText
 } from 'lucide-react';
+import { AuditTh, AuditTd, hasAuditNames } from '../components/ui/AuditCells';
 import api from '../lib/api';
 import { usePermission } from '../lib/usePermission';
 
@@ -41,6 +42,7 @@ export default function SupplierPriceApproval() {
 
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState<ApprovalRequest[]>([]);
+  const showAudit = hasAuditNames(data);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [saving, setSaving] = useState(false);
 
@@ -276,6 +278,7 @@ export default function SupplierPriceApproval() {
                 <th className="text-right px-4 py-3 text-xs font-semibold text-gray-600">Change %</th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-gray-600">Effective From</th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-gray-600">Status</th>
+                <AuditTh show={showAudit} className="text-left px-4 py-3 text-xs font-semibold text-gray-600" />
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
@@ -315,6 +318,7 @@ export default function SupplierPriceApproval() {
                     <td className="px-4 py-3">
                       <span className={`px-2.5 py-1 rounded-full text-xs font-medium ${statusClass(req.status)}`}>{req.status}</span>
                     </td>
+                    <AuditTd show={showAudit} row={req} className="px-4 py-3" />
                   </tr>
                 ))
               )}

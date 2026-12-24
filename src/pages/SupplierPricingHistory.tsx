@@ -6,6 +6,7 @@ import {
   ChevronLeft, ChevronRight, TrendingUp, Building2, Package,
   Calendar, Clock, ToggleLeft, ToggleRight
 } from 'lucide-react';
+import { AuditTh, AuditTd, hasAuditNames } from '../components/ui/AuditCells';
 import api from '../lib/api';
 import { usePermission } from '../lib/usePermission';
 
@@ -213,6 +214,7 @@ export default function SupplierPricingHistory() {
 
   // Use real data only
   const displayData: PricingRecord[] = data;
+  const showAudit = hasAuditNames(displayData);
 
   return (
     <div className="space-y-5">
@@ -434,6 +436,7 @@ export default function SupplierPricingHistory() {
                 <th className="text-left px-4 py-3 text-xs font-semibold text-gray-600">Approved By</th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-gray-600">Status</th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-gray-600">Remarks</th>
+                <AuditTh show={showAudit} className="text-left px-4 py-3 text-xs font-semibold text-gray-600" />
                 <th className="text-center px-4 py-3 text-xs font-semibold text-gray-600">Action</th>
               </tr>
             </thead>
@@ -478,6 +481,7 @@ export default function SupplierPricingHistory() {
                       </div>
                     </td>
                     <td className="px-4 py-3 text-gray-500 text-xs max-w-[120px] truncate">{row.remarks || '-'}</td>
+                    <AuditTd show={showAudit} row={row} className="px-4 py-3" />
                     <td className="px-4 py-3">
                       <div className="flex items-center justify-center gap-1">
                         <button

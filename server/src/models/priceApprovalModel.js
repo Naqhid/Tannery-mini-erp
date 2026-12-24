@@ -29,7 +29,8 @@ export async function getAll({ search, status, supplier_id, item_group, from_dat
        pai.current_price, pai.requested_price, pai.change_percent,
        pai.effective_from, pai.status,
        ru.full_name AS requested_by, par.remarks,
-       pai.supplier_part_no
+       pai.supplier_part_no,
+       par.created_by, par.updated_by
      FROM price_approval_items pai
      JOIN price_approval_requests par ON pai.request_id = par.id
      LEFT JOIN users ru ON par.requested_by = ru.id

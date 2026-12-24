@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import SkeletonLoader from '../components/ui/SkeletonLoader';
 import EmptyState from '../components/ui/EmptyState';
+import { AuditTh, AuditTd, hasAuditNames } from '../components/ui/AuditCells';
 import api from '../lib/api';
 import { toast } from 'react-toastify';
 
@@ -47,6 +48,7 @@ interface StageOption { id: number; name: string; uom?: string; seq?: number; }
 export default function ProductionStatus() {
   const navigate = useNavigate();
   const [rows, setRows] = useState<OrderRow[]>([]);
+  const showAudit = hasAuditNames(rows);
   const [loading, setLoading] = useState(true);
   const [processStage, setProcessStage] = useState('All');
   const [stageOptions, setStageOptions] = useState<StageOption[]>([]);
@@ -276,6 +278,7 @@ export default function ProductionStatus() {
                   <th onClick={() => handleSort('status')} className="px-3 py-3.5 text-center text-xs font-semibold text-gray-600 uppercase tracking-wider cursor-pointer hover:text-gray-900 select-none">
                     <span className="inline-flex items-center gap-1">Status <SortIcon field="status" /></span>
                   </th>
+                  <AuditTh show={showAudit} className="px-3 py-3.5 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider" />
                   <th className="px-3 py-3.5 text-center text-xs font-semibold text-gray-600 uppercase tracking-wider">Actions</th>
                 </tr>
               </thead>
@@ -304,6 +307,7 @@ export default function ProductionStatus() {
                         {row.status}
                       </span>
                     </td>
+                    <AuditTd show={showAudit} row={row} className="px-3 py-3.5" />
                     <td className="px-3 py-3.5 text-center">
                       <div className="flex items-center justify-center gap-1">
                         <button onClick={(e) => { e.stopPropagation(); navigate(`/production-status/${row.id}`); }}

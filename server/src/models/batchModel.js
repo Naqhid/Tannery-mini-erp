@@ -24,7 +24,8 @@ export async function getAll({ search, status, production_plan_id, customer_id, 
   const [rows] = await pool.query(
     `SELECT b.id, b.batch_no, b.production_plan_id, b.sales_order_id, b.customer_id,
        b.order_no, b.article_code, b.article_name, b.production_date, b.stage, b.current_stage,
-       b.total_receipt_qty, b.total_output_qty, b.yield_percent, b.status, b.remarks
+       b.total_receipt_qty, b.total_output_qty, b.yield_percent, b.status, b.remarks,
+       b.created_by, b.updated_by
      FROM batches b
      WHERE ${where}
      ORDER BY ${col} ${ord}

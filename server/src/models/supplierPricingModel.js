@@ -28,6 +28,7 @@ export async function getAll({ search, supplier_id, material_id, item_group, sta
        sp.valid_from, sp.valid_to, sp.status, sp.remarks,
        sp.approved_by, sp.approved_date, sp.approval_notes,
        sp.last_approved_price, sp.last_approved_date,
+       sp.created_by, sp.updated_by,
        s.code AS supplier_code, s.name AS supplier_name, s.contact_person AS supplier_contact,
        m.code AS material_code, m.name AS material_name, m.type AS material_type,
        u.name AS uom_name,

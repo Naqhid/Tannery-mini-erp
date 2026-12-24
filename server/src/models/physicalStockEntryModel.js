@@ -95,6 +95,7 @@ export async function getAll({ search, entry_no, warehouse_id, status, from_date
        pse.item_group, pse.item_id, pse.uom, pse.reference_no,
        pse.total_items, pse.matched_items, pse.variance_items,
        pse.total_variance_qty, pse.total_variance_value, pse.status, pse.remarks,
+       pse.created_by, pse.updated_by,
        (SELECT COALESCE(SUM(i.physical_qty),0) FROM physical_stock_entry_items i WHERE i.entry_id = pse.id) AS total_physical_qty,
        w.name AS warehouse_name
      FROM physical_stock_entries pse

@@ -32,6 +32,7 @@ import Select from '../components/ui/Select';
 import Table from '../components/ui/Table';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import ExportMenu from '../components/ui/ExportMenu';
+import { AuditTh, AuditTd, hasAuditNames } from '../components/ui/AuditCells';
 import { previewPDF, downloadPDF } from '../lib/pdfExport';
 import { exportToExcel } from '../lib/excelExport';
 import { useDropdowns } from '../lib/useDropdowns';
@@ -137,6 +138,7 @@ export default function RecipeCreation() {
   const { canWrite, isReadOnly } = usePermission();
   const navigate = useNavigate();
   const [recipes, setRecipes] = useState<Recipe[]>([]);
+  const showAudit = hasAuditNames(recipes);
   const [stats, setStats] = useState({ total: 0, active: 0 });
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -781,6 +783,7 @@ export default function RecipeCreation() {
                 <th className="text-left py-3 px-4 text-[11px] font-semibold text-sky-500 uppercase tracking-wider hidden lg:table-cell">Finish Type</th>
                 <th className="text-left py-3 px-4 text-[11px] font-semibold text-amber-500 uppercase tracking-wider hidden xl:table-cell">Version</th>
                 <th className="text-left py-3 px-4 text-[11px] font-semibold text-emerald-500 uppercase tracking-wider cursor-pointer group select-none" onClick={() => handleSort('status')}><span className="inline-flex items-center gap-1">Status <SortIcon field="status" /></span></th>
+                <AuditTh show={showAudit} className="text-left py-3 px-4 text-[11px] font-semibold text-gray-500 uppercase tracking-wider" />
                 <th className="text-left py-3 px-4 text-[11px] font-semibold text-rose-500 uppercase tracking-wider w-[90px]">Actions</th>
               </tr>
             </thead>
@@ -827,6 +830,7 @@ export default function RecipeCreation() {
                       {r.status}
                     </span>
                   </td>
+                  <AuditTd show={showAudit} row={r} className="py-3 px-4" />
                   <td className="py-3 px-4">
                     <div className="flex items-center gap-1">
                       <button onClick={canWrite && r.status !== 'posted' ? (e) => { e.stopPropagation(); navigate(`/recipe-creation/${r.id}`); } : undefined} disabled={isReadOnly || r.status === 'posted'} title={r.status === 'posted' ? 'Posted - cannot edit' : isReadOnly ? 'Read-only access' : 'Edit'} className={`p-1.5 rounded-lg transition-all ${isReadOnly || r.status === 'posted' ? 'text-gray-300 cursor-not-allowed' : 'text-blue-400 hover:text-blue-600 hover:bg-blue-100'}`}><Edit2 size={14} /></button>

@@ -7,6 +7,7 @@ import {
   ChevronsLeft, ChevronsRight, Calendar, Warehouse, Clock, FileText,
   Upload
 } from 'lucide-react';
+import { AuditTh, AuditTd, hasAuditNames } from '../components/ui/AuditCells';
 import api from '../lib/api';
 import { usePermission } from '../lib/usePermission';
 
@@ -81,6 +82,7 @@ export default function PhysicalStockEntry() {
 
   // Data
   const [data, setData] = useState<PhysicalStockEntry[]>([]);
+  const showAudit = hasAuditNames(data);
   const [entry, setEntry] = useState<PhysicalStockEntry | null>(null);
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState<Record<string, number>>({});
@@ -669,6 +671,7 @@ export default function PhysicalStockEntry() {
                 <th className="text-right px-4 py-3 text-[11px] font-semibold text-gray-600 uppercase tracking-wider">Variance Qty</th>
                 <th className="text-right px-4 py-3 text-[11px] font-semibold text-gray-600 uppercase tracking-wider">Variance Value</th>
                 <th className="text-center px-4 py-3 text-[11px] font-semibold text-gray-600 uppercase tracking-wider">Status</th>
+                <AuditTh show={showAudit} className="text-left px-4 py-3 text-[11px] font-semibold text-gray-600 uppercase tracking-wider" />
                 <th className="text-center px-4 py-3 text-[11px] font-semibold text-gray-600 uppercase tracking-wider">Actions</th>
               </tr>
             </thead>
@@ -722,6 +725,7 @@ export default function PhysicalStockEntry() {
                     <td className="px-4 py-3 text-center">
                       <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${STATUS_COLORS[entry.status] || 'bg-gray-100 text-gray-600'}`}>{STATUS_BADGES[entry.status] || entry.status}</span>
                     </td>
+                    <AuditTd show={showAudit} row={entry} className="px-4 py-3" />
                     <td className="px-4 py-3">
                       <div className="flex items-center justify-center gap-1">
                         <button onClick={(e) => { e.stopPropagation(); handleView(entry.id); }} className="p-1.5 text-blue-400 hover:text-blue-600 hover:bg-blue-100 rounded-lg transition-all" title="View"><Eye size={14} /></button>
