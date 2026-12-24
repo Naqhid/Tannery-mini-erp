@@ -19,7 +19,15 @@ export function auditNames(req, res, next) {
       if (isId(r.created_by)) ids.add(Number(r.created_by));
       if (isId(r.updated_by)) ids.add(Number(r.updated_by));
     }
-    if (ids.size === 0) return original(body);
+    // Rows with no recorded user still get the (null) name fields, so list
+    // screens show the columns with "—" instead of hiding them.
+    if (ids.size === 0) {
+      for (const r of targets) {
+        if (r.created_by_name === undefined) r.created_by_name = null;
+        if (r.updated_by_name === undefined) r.updated_by_name = null;
+      }
+      return original(body);
+    }
 
     pool.query('SELECT id, full_name, username FROM users WHERE id IN (?)', [[...ids]])
       .then(([users]) => {
