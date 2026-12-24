@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { auditNames } from '../middleware/auditNames.js';
 import customerRoutes from './customerRoutes.js';
 import productRoutes from './productRoutes.js';
 import supplierRoutes from './supplierRoutes.js';
@@ -58,6 +59,9 @@ import materialTransferNoteRoutes from './materialTransferNoteRoutes.js';
 import rmWarehouseRoutes from './rmWarehouseRoutes.js';
 
 const router = Router();
+
+// Adds created_by_name / updated_by_name to GET responses
+router.use(auditNames);
 
 // Auth routes
 router.use('/auth', authRoutes);

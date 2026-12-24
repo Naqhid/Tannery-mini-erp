@@ -112,6 +112,22 @@ export default function TransactionListPage({
   const [focusedRowIndex, setFocusedRowIndex] = useState(-1);
   const tableRef = useRef<HTMLTableElement>(null);
 
+  // "Created By" / "Updated By" are added to the desktop table automatically
+  // whenever the API returns the user names (see server auditNames middleware).
+  const displayColumns: Column[] = [...columns];
+  const hasName = (field: string) => data.some((r) => r && r[field] != null);
+  const addAudit = (key: string, header: string) => {
+    if (displayColumns.some((c) => c.key === key) || !data.some((r) => r && key in r)) return;
+    displayColumns.push({
+      key, header, sortable: false,
+      render: (row: any) => <span className="text-xs text-gray-600">{row[key] || '—'}</span>,
+    });
+  };
+  if (hasName('created_by_name') || hasName('updated_by_name')) {
+    addAudit('created_by_name', 'Created By');
+    addAudit('updated_by_name', 'Updated By');
+  }
+
   const debouncedSearchInput = useDebounce(searchInput, 350);
   useEffect(() => { setDebouncedSearch(debouncedSearchInput); }, [debouncedSearchInput]);
 
@@ -423,7 +439,7 @@ export default function TransactionListPage({
                     <input type="checkbox" checked={data.length > 0 && selectedIds.size === data.length} onChange={toggleSelectAll} className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500" aria-label="Select all" />
                   </th>
                 )}
-                {columns.map(col => (
+                {displayColumns.map(col => (
                   <th key={col.key} onClick={col.sortable !== false ? () => handleSort(col.key) : undefined} className={`text-left py-3 px-4 text-[11px] font-semibold text-gray-600 uppercase tracking-wider ${col.sortable !== false ? 'cursor-pointer select-none group' : ''}`}>
                     <span className="inline-flex items-center gap-1">{col.header} {col.sortable !== false && <SortIcon field={col.key} />}</span>
                   </th>
@@ -433,11 +449,11 @@ export default function TransactionListPage({
             </thead>
 
             {loading ? (
-              <SkeletonLoader rows={5} cols={columns.length} />
+              <SkeletonLoader rows={5} cols={displayColumns.length} />
             ) : data.length === 0 ? (
               <tbody>
                 <tr>
-                  <td colSpan={columns.length + (enableBulkDelete ? 2 : 1)}>
+                  <td colSpan={displayColumns.length + (enableBulkDelete ? 2 : 1)}>
                     <EmptyState title={`No ${title.toLowerCase()} found`} message="Try adjusting your search or filters" actionLabel={onAdd ? addButtonLabel : undefined} onAction={onAdd} />
                   </td>
                 </tr>
@@ -456,7 +472,7 @@ export default function TransactionListPage({
                         <input type="checkbox" checked={selectedIds.has(row.id)} onChange={() => toggleRow(row.id)} className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500" aria-label={`Select row ${i + 1}`} />
                       </td>
                     )}
-                    {columns.map(col => (
+                    {displayColumns.map(col => (
                       <td key={col.key} className="py-3 px-4 text-sm text-gray-700">
                         {col.render ? col.render(row, i) : (formatRow ? formatRow(row, col, i) : (row[col.key] ?? '—'))}
                       </td>
