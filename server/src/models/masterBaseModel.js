@@ -22,6 +22,22 @@ export function createMasterModel(tableName, codePrefix, listFields, searchField
     return `\`${f}\``;
   }
 
+  let _auditCols = null;
+  async function getAuditColumns() {
+    if (_auditCols) return _auditCols;
+    try {
+      const [rows] = await pool.query(
+        `SELECT COLUMN_NAME AS name FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME IN ('created_by', 'updated_by')`,
+        [_tableName]
+      );
+      _auditCols = rows.map(r => r.name);
+    } catch {
+      return [];
+    }
+    return _auditCols;
+  }
+
   async function getAll({ search, status, sortBy, sortOrder, page, limit, includeArchived, filters }) {
     let where = '1=1';
     const params = [];
@@ -60,7 +76,10 @@ export function createMasterModel(tableName, codePrefix, listFields, searchField
     const order = sortOrder === 'asc' ? 'ASC' : 'DESC';
 
     const offset = (page - 1) * limit;
-    const escapedListFields = _listFields.map(f => escapeField(f)).join(', ');
+    // Also return who created / last updated each row (only if the table has the columns).
+    const auditCols = await getAuditColumns();
+    const fields = [..._listFields, ...auditCols.filter(c => !_listFields.includes(c))];
+    const escapedListFields = fields.map(f => escapeField(f)).join(', ');
     const [rows] = await pool.query(
       `SELECT ${escapedListFields} FROM ${_tableName} WHERE ${where} ORDER BY ${column} ${order} LIMIT ? OFFSET ?`,
       [...params, limit, offset]

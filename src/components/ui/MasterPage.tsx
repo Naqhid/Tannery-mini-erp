@@ -101,6 +101,14 @@ export default function MasterPage({
   const [data, setData] = useState<any[]>([]);
   const [stats, setStats] = useState({ total: 0, active: 0, inactive: 0, archived: 0 });
   const [loading, setLoading] = useState(true);
+
+  // Add "Created By" / "Updated By" when the API returns the user names.
+  const displayColumns: Column[] = [...columns];
+  for (const [key, header] of [['created_by_name', 'Created By'], ['updated_by_name', 'Updated By']] as const) {
+    if (!displayColumns.some((c) => c.key === key) && data.some((r) => r && r[key] != null)) {
+      displayColumns.push({ key, header, sortable: false, render: (row: any) => <span className="text-xs text-gray-600">{row[key] || '—'}</span> });
+    }
+  }
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [showPanel, setShowPanel] = useState(false);
@@ -808,7 +816,7 @@ export default function MasterPage({
                     aria-label="Select all rows"
                   />
                 </th>
-                {columns.map((col) => (
+                {displayColumns.map((col) => (
                   <th
                     key={col.key}
                     className={`text-left py-3 px-4 text-xs font-semibold text-gray-600 uppercase tracking-wider ${col.sortable !== false ? 'cursor-pointer group select-none hover:text-gray-900' : ''}`}
@@ -825,10 +833,10 @@ export default function MasterPage({
               </tr>
             </thead>
             {loading ? (
-              <SkeletonLoader rows={Math.min(pageSize, 5)} cols={columns.length} />
+              <SkeletonLoader rows={Math.min(pageSize, 5)} cols={displayColumns.length} />
             ) : data.length === 0 ? (
               <tbody>
-                <tr><td colSpan={columns.length + 2} className="py-8">
+                <tr><td colSpan={displayColumns.length + 2} className="py-8">
                   <EmptyState
                     icon={icon}
                     title={showArchived ? 'No archived records' : 'No records found'}
@@ -855,7 +863,7 @@ export default function MasterPage({
                         aria-label={`Select row ${index + 1}`}
                       />
                     </td>
-                    {columns.map((col) => (
+                    {displayColumns.map((col) => (
                       <td key={col.key} className="py-3 px-4 font-medium text-gray-700">
                         {col.render ? col.render(row, index) : row[col.key]}
                       </td>
